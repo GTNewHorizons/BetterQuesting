@@ -61,6 +61,7 @@ import betterquesting.client.QuestNotification;
 import betterquesting.client.gui2.GuiHome;
 import betterquesting.commands.admin.QuestCommandDefaults;
 import betterquesting.core.BetterQuesting;
+import betterquesting.integration.PosteaCustomData;
 import betterquesting.network.handlers.NetDatabaseCache;
 import betterquesting.questing.QuestDatabase;
 import betterquesting.questing.QuestLineDatabase;
@@ -671,6 +672,7 @@ public class SaveLoadHandler {
                 .activeModContainer()
                 .getVersion());
 
+        PosteaCustomData.stamp(json);
         return JsonHelper.WriteToFile2(fileDatabase, out -> NBTConverter.NBTtoJSON_Compound(json, out, true));
     }
 

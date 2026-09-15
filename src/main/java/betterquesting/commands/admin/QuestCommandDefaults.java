@@ -58,6 +58,7 @@ import betterquesting.api2.utils.TextFormattingUtils;
 import betterquesting.commands.QuestCommandBase;
 import betterquesting.core.BetterQuesting;
 import betterquesting.handlers.SaveLoadHandler;
+import betterquesting.integration.PosteaCustomData;
 import betterquesting.network.handlers.NetChapterSync;
 import betterquesting.network.handlers.NetQuestSync;
 import betterquesting.network.handlers.NetSettingSync;
@@ -648,6 +649,7 @@ public class QuestCommandDefaults extends QuestCommandBase {
     public static String loadWorldDatabase(Path path) {
         try {
             NBTTagCompound database = DefaultQuestArchive.readJson(path);
+            PosteaCustomData.transform("betterquesting:questDatabase", database);
             if (!applyDatabase(null, null, database, true)) throw new IOException("Invalid quest definitions");
             return database.getString("build");
         } catch (IOException | RuntimeException failure) {
