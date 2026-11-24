@@ -80,6 +80,9 @@ public class SaveLoadHandler {
     private boolean hasUpdate = false;
     private boolean isDirty = false;
 
+    /// Whether every database of the current world has loaded. [#saveDatabases] writes nothing while false.
+    private boolean loaded = false;
+
     private File fileDatabase = null, fileParties = null, fileLives = null, fileNames = null;
     private volatile File dirProgress;
 
@@ -123,6 +126,7 @@ public class SaveLoadHandler {
         NetDatabaseCache.invalidateServerSnapshot();
         hasUpdate = false;
         dirProgress = null;
+        loaded = false;
 
         if (BetterQuesting.proxy.isClient()) {
             GuiHome.bookmark = null;
@@ -149,6 +153,8 @@ public class SaveLoadHandler {
 
         loadLives();
 
+        loaded = true;
+
         BetterQuesting.logger.info("Loaded " + QuestDatabase.INSTANCE.size() + " quests");
         BetterQuesting.logger.info("Loaded " + QuestLineDatabase.INSTANCE.size() + " quest lines");
         BetterQuesting.logger.info("Loaded " + PartyManager.INSTANCE.size() + " parties");
@@ -174,6 +180,8 @@ public class SaveLoadHandler {
     public void saveDatabases() {
         // Forge can save the world during shutdown after a failed startup
         if (dirProgress == null) return;
+        if (!loaded) return;
+
         List<Future<Void>> allFutures = new ArrayList<>(5);
 
         if (!BQ_Settings.dirtyMode || isDirty || QuestSettings.INSTANCE.getProperty(NativeProps.EDIT_MODE)) {
@@ -207,6 +215,7 @@ public class SaveLoadHandler {
         NetDatabaseCache.invalidateServerSnapshot();
         BQ_Settings.curWorldDir = null;
         hasUpdate = false;
+        loaded = false;
         isDirty = false;
         dirProgress = null;
         loadedPlayers.clear();
