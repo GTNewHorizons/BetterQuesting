@@ -137,6 +137,7 @@ public class SaveLoadHandler {
         hasUpdate = false;
         dirProgress = null;
         loaded = false;
+        dirtyPlayers.clear();
 
         if (BetterQuesting.proxy.isClient()) {
             GuiHome.bookmark = null;
@@ -239,6 +240,7 @@ public class SaveLoadHandler {
         indexedQuests.clear();
         globalIndexFailed = false;
         databaseStamps = null;
+        dirtyPlayers.clear();
 
         QuestSettings.INSTANCE.reset();
         QuestDatabase.INSTANCE.clear();
