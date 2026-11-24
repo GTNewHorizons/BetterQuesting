@@ -36,6 +36,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Lock;
 
+import javax.annotation.Nullable;
+
 import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -83,6 +85,8 @@ public class SaveLoadHandler {
     /// Whether every database of the current world has loaded. [#saveDatabases] writes nothing while false.
     private boolean loaded = false;
 
+    private NBTTagCompound databaseStamps = null;
+
     private File fileDatabase = null, fileParties = null, fileLives = null, fileNames = null;
     private volatile File dirProgress;
 
@@ -112,6 +116,12 @@ public class SaveLoadHandler {
     public void markDirty() {
         this.isDirty = true;
         NetDatabaseCache.invalidateServerSnapshot();
+    }
+
+    /// Sets the Postea stamps carried into the saved quest database. These are the stamps read with the world's own
+    /// database file, or null for a database loaded from defaults.
+    public void setDatabaseStamps(@Nullable NBTTagCompound stamps) {
+        this.databaseStamps = stamps;
     }
 
     public void addDirtyPlayers(UUID... players) {
@@ -228,6 +238,7 @@ public class SaveLoadHandler {
         globalIndex = null;
         indexedQuests.clear();
         globalIndexFailed = false;
+        databaseStamps = null;
 
         QuestSettings.INSTANCE.reset();
         QuestDatabase.INSTANCE.clear();
@@ -681,7 +692,7 @@ public class SaveLoadHandler {
                 .activeModContainer()
                 .getVersion());
 
-        PosteaCustomData.stamp(json);
+        PosteaCustomData.stamp(json, databaseStamps);
         return JsonHelper.WriteToFile2(fileDatabase, out -> NBTConverter.NBTtoJSON_Compound(json, out, true));
     }
 

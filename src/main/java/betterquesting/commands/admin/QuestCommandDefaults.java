@@ -651,6 +651,7 @@ public class QuestCommandDefaults extends QuestCommandBase {
             NBTTagCompound database = DefaultQuestArchive.readJson(path);
             PosteaCustomData.transform("betterquesting:questDatabase", database);
             if (!applyDatabase(null, null, database, true)) throw new IOException("Invalid quest definitions");
+            SaveLoadHandler.INSTANCE.setDatabaseStamps(PosteaCustomData.savedStamps(database));
             return database.getString("build");
         } catch (IOException | RuntimeException failure) {
             throw new IllegalStateException(
@@ -686,6 +687,7 @@ public class QuestCommandDefaults extends QuestCommandBase {
         QuestLineDatabase.INSTANCE.setOrderedEntries(chapters.getOrderedEntries());
         QuestDatabase.INSTANCE.clear();
         QuestDatabase.INSTANCE.putAll(quests);
+        SaveLoadHandler.INSTANCE.setDatabaseStamps(null);
         SaveLoadHandler.INSTANCE.ensureGlobalProgressLoaded();
         QuestSettings.INSTANCE.readFromNBT(settings.writeToNBT(new NBTTagCompound()));
         if (databaseName != null && !databaseName.equalsIgnoreCase(DEFAULT_FILE)) {
