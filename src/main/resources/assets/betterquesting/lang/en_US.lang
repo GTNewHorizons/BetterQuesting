@@ -351,7 +351,6 @@ betterquesting.notification.subtitletext=Subtitle Text
 betterquesting.notification.particlecount=Particle Count
 betterquesting.notification.quest.title=Quest Notification
 betterquesting.notification.quest.tooltip=Override how this quest's completion notification looks
-betterquesting.notice.customize_hint=Customize in Quest Book > Notifications
 betterquesting.btn.notification=Notifications
 betterquesting.notification.new=NEW
 betterquesting.notification.callout=New: customize how quest completions look
