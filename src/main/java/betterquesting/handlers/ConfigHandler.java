@@ -11,6 +11,7 @@ public class ConfigHandler {
 
     public static final String CATEGORY_GENERAL = "general";
     public static final String CATEGORY_NOTIFICATIONS = "notifications";
+    public static final String QUEST_LANGUAGE = "Quest Language";
 
     public static Configuration config;
 
@@ -24,6 +25,11 @@ public class ConfigHandler {
 
         BQ_Settings.curTheme = config
             .getString("Theme", CATEGORY_GENERAL, "betterquesting:light", "The current questing theme");
+        BQ_Settings.questLanguage = config.getString(
+            QUEST_LANGUAGE,
+            CATEGORY_GENERAL,
+            "",
+            "Language for the quest book. Leave empty to use the Minecraft language.");
         BQ_Settings.useBookmark = config
             .getBoolean("Use Quest Bookmark", CATEGORY_GENERAL, true, "Jumps the user to the last opened quest");
         BQ_Settings.guiWidth = config.getInt(

@@ -12,7 +12,6 @@ import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.resources.I18n;
 import net.minecraft.util.EnumChatFormatting;
 
 import org.lwjgl.input.Keyboard;
@@ -196,7 +195,7 @@ public class GuiTextEditor extends GuiScreenCanvas implements IPEventListener, I
             action.execute(new TextEditorActionContext(this));
         } else if (btn.getButtonID() == 3) {
             PopWaitExternalEvent<String> popup = new PopWaitExternalEvent<String>(
-                I18n.format("betterquesting.title.choose_image_swing")) {
+                QuestTranslation.translate("betterquesting.title.choose_image_swing")) {
 
                 @Override
                 protected void handleComplete() {
@@ -260,8 +259,8 @@ public class GuiTextEditor extends GuiScreenCanvas implements IPEventListener, I
         JFileChooser chooser = new JFileChooser();
         chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
         chooser.setAcceptAllFileFilterUsed(false);
-        chooser
-            .setFileFilter(new FileNameExtensionFilter(I18n.format("betterquesting.tooltip.image_file_type"), "png"));
+        chooser.setFileFilter(
+            new FileNameExtensionFilter(QuestTranslation.translate("betterquesting.tooltip.image_file_type"), "png"));
 
         File src = null, dst = null;
         File targetRoot = QuestResourcesFile.rootFolder.getAbsoluteFile();
@@ -269,7 +268,7 @@ public class GuiTextEditor extends GuiScreenCanvas implements IPEventListener, I
         chooser.setCurrentDirectory(targetRoot);
         while (true) {
             if (src == null) {
-                chooser.setDialogTitle(I18n.format("betterquesting.title.choose_image.src"));
+                chooser.setDialogTitle(QuestTranslation.translate("betterquesting.title.choose_image.src"));
                 int r = chooser.showOpenDialog(null);
                 if (r != JFileChooser.APPROVE_OPTION) {
                     popup.cancel();
@@ -283,7 +282,7 @@ public class GuiTextEditor extends GuiScreenCanvas implements IPEventListener, I
                     return;
                 }
             }
-            chooser.setDialogTitle(I18n.format("betterquesting.title.choose_image.dst"));
+            chooser.setDialogTitle(QuestTranslation.translate("betterquesting.title.choose_image.dst"));
             chooser.setCurrentDirectory(QuestResourcesFile.rootFolder);
             chooser.setSelectedFile(new File(targetRoot, src.getName()).getAbsoluteFile());
             int r = chooser.showSaveDialog(null);
@@ -297,14 +296,16 @@ public class GuiTextEditor extends GuiScreenCanvas implements IPEventListener, I
                 .equals(targetRoot)) {
                 JOptionPane.showMessageDialog(
                     null,
-                    I18n.format("betterquesting.gui.not_correct_dir", QuestResourcesFile.rootFolder.getAbsolutePath()),
+                    QuestTranslation.translate(
+                        "betterquesting.gui.not_correct_dir",
+                        QuestResourcesFile.rootFolder.getAbsolutePath()),
                     "Error",
                     JOptionPane.ERROR_MESSAGE);
                 continue;
             }
             if (dst.exists() && JOptionPane.showConfirmDialog(
                 null,
-                I18n.format("betterquesting.gui.overwrite_file"),
+                QuestTranslation.translate("betterquesting.gui.overwrite_file"),
                 "Confirm",
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.QUESTION_MESSAGE) != JOptionPane.YES_OPTION) {

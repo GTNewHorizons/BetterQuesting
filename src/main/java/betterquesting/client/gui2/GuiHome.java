@@ -142,6 +142,13 @@ public class GuiHome extends GuiScreenCanvas implements IPEventListener {
             .setTooltip(Collections.singletonList(QuestTranslation.translate("betterquesting.notification.tooltip")));
         inCan.addPanel(btnNotif);
 
+        inCan.addPanel(
+            new PanelButton(
+                new GuiTransform(GuiAlign.BOTTOM_LEFT, 4, -52, 100, 16, 0),
+                -1,
+                QuestTranslation.translate("betterquesting.gui.language"))
+                    .setClickAction(button -> mc.displayGuiScreen(new GuiQuestLanguage(this))));
+
         if (nudge && !calloutShownThisSession) {
             calloutShownThisSession = true;
             PanelTextBox callout = new PanelTextBox(
