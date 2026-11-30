@@ -684,6 +684,7 @@ public class QuestCommandDefaults extends QuestCommandBase {
         QuestLineDatabase.INSTANCE.setOrderedEntries(chapters.getOrderedEntries());
         QuestDatabase.INSTANCE.clear();
         QuestDatabase.INSTANCE.putAll(quests);
+        SaveLoadHandler.INSTANCE.ensureGlobalProgressLoaded();
         QuestSettings.INSTANCE.readFromNBT(settings.writeToNBT(new NBTTagCompound()));
         if (databaseName != null && !databaseName.equalsIgnoreCase(DEFAULT_FILE)) {
             sendChatMessage(sender, "betterquesting.cmd.default.load2", databaseName);

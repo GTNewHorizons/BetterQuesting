@@ -221,7 +221,7 @@ public class QuestInstance implements IQuest {
 
         boolean globallyClaimed = qInfo.getProperty(NativeProps.GLOBAL) && !qInfo.getProperty(NativeProps.GLOBAL_SHARE);
         if (globallyClaimed) {
-            if (!SaveLoadHandler.INSTANCE.ensureAllProgressLoaded()) return true;
+            if (!SaveLoadHandler.INSTANCE.globalProgressReady(this)) return true;
         } else {
             requireProgressLoaded(uuid);
         }
@@ -413,7 +413,7 @@ public class QuestInstance implements IQuest {
     @Override
     public boolean isComplete(UUID uuid) {
         if (qInfo.getProperty(NativeProps.GLOBAL)) {
-            if (!SaveLoadHandler.INSTANCE.ensureAllProgressLoaded()) return false;
+            if (!SaveLoadHandler.INSTANCE.globalProgressReady(this)) return false;
             synchronized (completeUsers) {
                 return !completeUsers.isEmpty();
             }

@@ -62,6 +62,7 @@ public class CommonProxy {
         } else if (SaveLoadHandler.INSTANCE.hasUpdate()) {
             loadDefaultQuestDatabase(server, manager, "Could not update the default quest database");
         }
+        SaveLoadHandler.INSTANCE.ensureGlobalProgressLoaded();
         this.taskScheduler = new ServerTaskScheduler(Thread.currentThread());
         FMLCommonHandler.instance()
             .bus()
@@ -77,6 +78,7 @@ public class CommonProxy {
     }
 
     public void serverStopped(FMLServerStoppedEvent event) {
+        SaveLoadHandler.INSTANCE.saveGlobalQuestIndex();
         SaveLoadHandler.INSTANCE.unloadDatabases();
         if (this.taskScheduler != null) {
             FMLCommonHandler.instance()

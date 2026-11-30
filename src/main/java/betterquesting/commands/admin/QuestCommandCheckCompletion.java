@@ -70,7 +70,7 @@ public class QuestCommandCheckCompletion extends QuestCommandBase {
         UUID id = UuidConverter.decodeUuid(args[2].trim());
         IQuest quest = QuestDatabase.INSTANCE.get(id);
         if (quest == null) throw getException(command);
-        boolean ready = quest.getProperty(NativeProps.GLOBAL) ? SaveLoadHandler.INSTANCE.ensureAllProgressLoaded()
+        boolean ready = quest.getProperty(NativeProps.GLOBAL) ? SaveLoadHandler.INSTANCE.globalProgressReady(quest)
             : SaveLoadHandler.INSTANCE.ensurePlayerProgressLoaded(uuid);
         if (!ready) throw new CommandException("Could not load BetterQuesting progress. Check the server log.");
         sender.addChatMessage(

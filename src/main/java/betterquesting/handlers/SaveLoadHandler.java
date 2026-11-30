@@ -24,9 +24,9 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
@@ -92,6 +92,9 @@ public class SaveLoadHandler {
     private volatile boolean allProgressLoaded;
     private long lastFailedGlobalRead;
     private boolean globalReadFailed;
+    private GlobalQuestIndex globalIndex;
+    private final Set<IQuest> indexedQuests = Collections.newSetFromMap(new IdentityHashMap<>());
+    private long lastIndexFailure;
 
     public boolean hasUpdate() {
         return this.hasUpdate;
@@ -133,6 +136,7 @@ public class SaveLoadHandler {
         fileLives = new File(BQ_Settings.curWorldDir, "LifeDatabase.json");
         fileNames = new File(BQ_Settings.curWorldDir, "NameCache.json");
 
+        globalIndex = new GlobalQuestIndex(new File(BQ_Settings.curWorldDir, "QuestProgress").toPath());
         loadConfig();
 
         LoadParties();
@@ -194,6 +198,9 @@ public class SaveLoadHandler {
         pendingWrites.clear();
         allProgressLoaded = false;
         globalReadFailed = false;
+        globalIndex = null;
+        indexedQuests.clear();
+        lastIndexFailure = 0;
 
         QuestSettings.INSTANCE.reset();
         QuestDatabase.INSTANCE.clear();
@@ -399,7 +406,10 @@ public class SaveLoadHandler {
         try {
             readPlayerProgress(player);
             loadedPlayers.add(player);
-            if (failedReads.remove(player) != null) globalReadFailed = false;
+            if (failedReads.remove(player) != null) {
+                globalReadFailed = false;
+                lastIndexFailure = 0;
+            }
         } catch (RuntimeException e) {
             throw new IOException("Could not apply player progress for " + player, e);
         } finally {
@@ -420,19 +430,56 @@ public class SaveLoadHandler {
 
     public boolean canUseQuestProgress(IQuest quest) {
         if (dirProgress == null || allProgressLoaded) return true;
-        if (quest.getProperty(NativeProps.GLOBAL)) return ensureAllProgressLoaded();
+        if (quest.getProperty(NativeProps.GLOBAL) && !globalProgressReady(quest)) return false;
         for (UUID id : quest.getRequirements()) {
             IQuest parent = QuestDatabase.INSTANCE.get(id);
-            if (parent != null && parent.getProperty(NativeProps.GLOBAL)) return ensureAllProgressLoaded();
+            if (parent != null && parent.getProperty(NativeProps.GLOBAL) && !globalProgressReady(parent)) return false;
         }
         return true;
     }
 
+    public synchronized boolean globalProgressReady(IQuest quest) {
+        return dirProgress == null || allProgressLoaded
+            || indexedQuests.contains(quest)
+            || ensureGlobalProgressLoaded();
+    }
+
     public synchronized boolean ensureGlobalProgressLoaded() {
-        return allProgressLoaded || QuestDatabase.INSTANCE.values()
-            .stream()
-            .filter(Objects::nonNull)
-            .noneMatch(quest -> quest.getProperty(NativeProps.GLOBAL)) || ensureAllProgressLoaded();
+        if (dirProgress == null || allProgressLoaded) return true;
+        if (lastIndexFailure != 0 && System.nanoTime() - lastIndexFailure < READ_RETRY_NANOS) return false;
+        Map<UUID, IQuest> globals = new HashMap<>();
+        QuestDatabase.INSTANCE.forEach(
+            (id, quest) -> { if (quest != null && quest.getProperty(NativeProps.GLOBAL)) globals.put(id, quest); });
+        indexedQuests.retainAll(globals.values());
+        if (indexedQuests.containsAll(globals.values())) return true;
+        try {
+            NBTTagList entries = new NBTTagList();
+            globalIndex.collect(globals.keySet(), loadedPlayers, entries);
+            QuestDatabase.INSTANCE.readLoadedProgressFromNBT(entries, true);
+            indexedQuests.addAll(globals.values());
+            lastIndexFailure = 0;
+            return true;
+        } catch (IOException | DirectoryIteratorException e) {
+            lastIndexFailure = System.nanoTime();
+            BetterQuesting.logger.error("Could not prepare global quest progress", e);
+            return false;
+        }
+    }
+
+    public synchronized void saveGlobalQuestIndex() {
+        if (dirProgress == null || globalIndex == null
+            || lastIndexFailure != 0
+            || !dirtyPlayers.isEmpty()
+            || (progressRewrite != null && !progressRewrite.isDone())
+            || pendingWrites.values()
+                .stream()
+                .anyMatch(write -> !write.isDone()))
+            return;
+        try {
+            globalIndex.save(loadedPlayers);
+        } catch (IOException | RuntimeException e) {
+            BetterQuesting.logger.warn("Could not save global quest index", e);
+        }
     }
 
     public synchronized boolean ensureAllProgressLoaded() {
@@ -469,7 +516,7 @@ public class SaveLoadHandler {
             .resolve(player.toString() + ".json");
     }
 
-    private static UUID playerId(Path file) {
+    static UUID playerId(Path file) {
         String name = file.getFileName()
             .toString();
         if (name.length() != 41 || !name.endsWith(".json")) return null;
