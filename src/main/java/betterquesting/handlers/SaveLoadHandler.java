@@ -94,7 +94,7 @@ public class SaveLoadHandler {
     private boolean globalReadFailed;
     private GlobalQuestIndex globalIndex;
     private final Set<IQuest> indexedQuests = Collections.newSetFromMap(new IdentityHashMap<>());
-    private long lastIndexFailure;
+    private boolean globalIndexFailed;
 
     public boolean hasUpdate() {
         return this.hasUpdate;
@@ -200,7 +200,7 @@ public class SaveLoadHandler {
         globalReadFailed = false;
         globalIndex = null;
         indexedQuests.clear();
-        lastIndexFailure = 0;
+        globalIndexFailed = false;
 
         QuestSettings.INSTANCE.reset();
         QuestDatabase.INSTANCE.clear();
@@ -406,10 +406,7 @@ public class SaveLoadHandler {
         try {
             readPlayerProgress(player);
             loadedPlayers.add(player);
-            if (failedReads.remove(player) != null) {
-                globalReadFailed = false;
-                lastIndexFailure = 0;
-            }
+            if (failedReads.remove(player) != null) globalReadFailed = false;
         } catch (RuntimeException e) {
             throw new IOException("Could not apply player progress for " + player, e);
         } finally {
@@ -446,7 +443,7 @@ public class SaveLoadHandler {
 
     public synchronized boolean ensureGlobalProgressLoaded() {
         if (dirProgress == null || allProgressLoaded) return true;
-        if (lastIndexFailure != 0 && System.nanoTime() - lastIndexFailure < READ_RETRY_NANOS) return false;
+        if (globalIndexFailed) return false;
         Map<UUID, IQuest> globals = new HashMap<>();
         QuestDatabase.INSTANCE.forEach(
             (id, quest) -> { if (quest != null && quest.getProperty(NativeProps.GLOBAL)) globals.put(id, quest); });
@@ -457,18 +454,25 @@ public class SaveLoadHandler {
             globalIndex.collect(globals.keySet(), loadedPlayers, entries);
             QuestDatabase.INSTANCE.readLoadedProgressFromNBT(entries, true);
             indexedQuests.addAll(globals.values());
-            lastIndexFailure = 0;
             return true;
         } catch (IOException | DirectoryIteratorException e) {
-            lastIndexFailure = System.nanoTime();
-            BetterQuesting.logger.error("Could not prepare global quest progress", e);
+            globalIndexFailed = true;
+            indexedQuests.clear();
+            BetterQuesting.logger.error(
+                "Could not prepare global quest progress. After fixing the file, run /bq_admin retryglobalprogress.",
+                e);
             return false;
         }
     }
 
+    public synchronized boolean retryGlobalProgressLoad() {
+        globalIndexFailed = false;
+        return ensureGlobalProgressLoaded();
+    }
+
     public synchronized void saveGlobalQuestIndex() {
         if (dirProgress == null || globalIndex == null
-            || lastIndexFailure != 0
+            || globalIndexFailed
             || !dirtyPlayers.isEmpty()
             || (progressRewrite != null && !progressRewrite.isDone())
             || pendingWrites.values()

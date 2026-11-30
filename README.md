@@ -7,6 +7,8 @@ A new and improved questing mod for Minecraft pack creators
 
 Stop the server before editing or restoring files in the world's `betterquesting/QuestProgress/` folder. Delete `betterquesting/GlobalQuestProgress.dat` if present, then start the server. BetterQuesting rebuilds this index from the player files, including when a restored file has the same size and modification time as the file it replaced.
 
+If BetterQuesting cannot prepare global quest progress, it logs the read error and pauses global quests and their direct dependents. Once the file is readable again, run `/bq_admin retryglobalprogress` to resume without restarting the world. The command scans the player files on the server thread and may take a few seconds on a large world.
+
 Standard Expansion
 ============
 

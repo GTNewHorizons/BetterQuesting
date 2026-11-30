@@ -295,6 +295,8 @@ betterquesting.cmd.recover.no_source=No other party member has readable quest pr
 betterquesting.cmd.recover.empty=Your party has no completed quests to restore. Your progress file was left unchanged.
 betterquesting.progress.unreadable=Your quests are paused. BetterQuesting could not read betterquesting/QuestProgress/%s.json in the world folder. Repair the file or ask an administrator to restore it from a backup.
 betterquesting.cmd.recover.unneeded=Your quest progress does not need recovery.
+betterquesting.cmd.retryglobalprogress.failed=Global quest progress is still unavailable. Check the server log for the file to repair.
+betterquesting.cmd.retryglobalprogress.ready=Global quest progress is ready.
 betterquesting.cmd.recover.error=BetterQuesting could not recover your progress. Ask an administrator to check the server log.
 betterquesting.cmd.recover.done=Recovered %s completed quests from your party. Their rewards are marked as claimed.
 
