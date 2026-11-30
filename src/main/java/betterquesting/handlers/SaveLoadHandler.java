@@ -151,7 +151,20 @@ public class SaveLoadHandler {
         BetterQuesting.logger.info("Loaded " + NameCache.INSTANCE.size() + " names");
 
         dirProgress = new File(BQ_Settings.curWorldDir, "QuestProgress");
+        if (hasRepeatableGlobalQuest()) {
+            ensureAllProgressLoaded();
+        }
         MinecraftForge.EVENT_BUS.post(new DatabaseEvent.Load(DBType.ALL));
+    }
+
+    private static boolean hasRepeatableGlobalQuest() {
+        for (IQuest quest : QuestDatabase.INSTANCE.values()) {
+            if (quest != null && quest.getProperty(NativeProps.GLOBAL)
+                && quest.getProperty(NativeProps.REPEAT_TIME) >= 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public void saveDatabases() {

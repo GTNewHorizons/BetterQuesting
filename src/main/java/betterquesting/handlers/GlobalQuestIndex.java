@@ -63,7 +63,10 @@ final class GlobalQuestIndex {
         try {
             Files.delete(checkpoint);
         } catch (IOException e) {
-            throw new IllegalStateException("Cannot invalidate global quest index " + checkpoint, e);
+            files.clear();
+            quests.clear();
+            BetterQuesting.logger
+                .warn("Could not invalidate global quest index {}; rebuilding from player files", checkpoint, e);
         }
     }
 
