@@ -429,14 +429,18 @@ public class EventHandler {
 
         EntityPlayerMP mpPlayer = (EntityPlayerMP) event.player;
         UUID questingUUID = QuestingAPI.getQuestingUUID(mpPlayer);
-        if (questingUUID == null || !SaveLoadHandler.INSTANCE.ensurePlayerProgressLoaded(questingUUID)) {
-            if (questingUUID != null && PartyManager.INSTANCE.getParty(questingUUID) != null) {
-                awaitingQuestLogin.add(questingUUID);
+        if (questingUUID == null) {
+            mpPlayer.playerNetServerHandler.kickPlayerFromServer("Could not identify BetterQuesting player.");
+            return;
+        }
+        if (!SaveLoadHandler.INSTANCE.ensurePlayerProgressLoaded(questingUUID)) {
+            awaitingQuestLogin.add(questingUUID);
+            if (PartyManager.INSTANCE.getParty(questingUUID) != null) {
                 mpPlayer.addChatMessage(
                     new ChatComponentTranslation("betterquesting.cmd.recover.offer", "/bq_user recover"));
             } else {
-                mpPlayer.playerNetServerHandler
-                    .kickPlayerFromServer("Could not load BetterQuesting progress. Check the server log.");
+                mpPlayer.addChatMessage(
+                    new ChatComponentTranslation("betterquesting.progress.unreadable", questingUUID.toString()));
             }
             return;
         }

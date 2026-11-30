@@ -373,6 +373,7 @@ public class SaveLoadHandler {
                     List<UUID> donors = loadReadablePlayerProgress(members);
                     if (donors.isEmpty()) throw new IllegalStateException("betterquesting.cmd.recover.no_source");
                     NBTTagList recovered = QuestDatabase.INSTANCE.recoverPartyCompletions(player, donors);
+                    if (recovered.tagCount() == 0) throw new IllegalStateException("betterquesting.cmd.recover.empty");
                     Path backup = Files.createTempFile(file.getParent(), player + ".", ".bak");
                     Files.write(backup, original, StandardOpenOption.WRITE, StandardOpenOption.SYNC);
                     writePlayerProgress(directory, file, player, recovered);
