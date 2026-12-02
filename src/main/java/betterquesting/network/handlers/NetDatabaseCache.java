@@ -89,7 +89,9 @@ public class NetDatabaseCache {
         if (received) {
             data = message.getByteArray(TAG_DATA);
             if (!hash.equals(hash(data))) {
-                BetterQuesting.logger.warn("Received quest database snapshot does not match its hash");
+                BetterQuesting.logger
+                    .warn("Received quest database snapshot does not match its hash, requesting a full sync");
+                NetBulkSync.requestSync(null);
                 return;
             }
         } else {
@@ -105,9 +107,9 @@ public class NetDatabaseCache {
         NBTTagCompound snapshot;
         try {
             snapshot = readSnapshot(data);
-        } catch (IOException e) {
-            BetterQuesting.logger.error("Unable to read quest database snapshot", e);
-            if (!received) NetBulkSync.requestSync("");
+        } catch (IOException | RuntimeException e) {
+            BetterQuesting.logger.error("Unable to read quest database snapshot, requesting a full sync", e);
+            NetBulkSync.requestSync(received ? null : "");
             return;
         }
 
@@ -150,9 +152,8 @@ public class NetDatabaseCache {
                 CompressedStreamTools.write(definitions, new DataOutputStream(out));
                 data = out.toByteArray();
                 hash = NetDatabaseCache.hash(data);
-            } catch (IOException failure) {
+            } catch (IOException | RuntimeException failure) {
                 BetterQuesting.logger.error("Could not serialize quest definitions for login sync", failure);
-                // The reset omits the hash and the client requests the usual full sync
                 invalidateFailedSnapshot(this);
             }
         }
@@ -162,9 +163,9 @@ public class NetDatabaseCache {
             return hash;
         }
 
-        @Nullable
         QuestingPacket createSyncPacket(String cachedHash) {
-            if (hash == null) return null;
+            // Encoding can fail after the client has already answered an earlier hash offer
+            if (hash == null) return NetBulkSync.createResetPacket(false, true, null);
             NBTTagCompound payload = new NBTTagCompound();
             payload.setString(TAG_HASH, hash);
             if (!hash.equals(cachedHash)) payload.setByteArray(TAG_DATA, data);

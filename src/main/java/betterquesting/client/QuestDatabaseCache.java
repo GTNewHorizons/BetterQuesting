@@ -52,10 +52,14 @@ public class QuestDatabaseCache {
     private static File getFile(String hash) {
         ServerData server = Minecraft.getMinecraft()
             .func_147104_D();
-        if (server == null || !HASH.matcher(hash)
-            .matches()) return null;
-        byte[] address = server.serverIP.trim()
-            .toLowerCase(Locale.ROOT)
+        if (server == null || server.serverIP == null
+            || hash == null
+            || !HASH.matcher(hash)
+                .matches())
+            return null;
+        String serverAddress = server.serverIP.trim();
+        if (serverAddress.isEmpty()) return null;
+        byte[] address = serverAddress.toLowerCase(Locale.ROOT)
             .getBytes(StandardCharsets.UTF_8);
         return new File(getDir(), NetDatabaseCache.hash(address) + "-" + hash + EXTENSION);
     }
@@ -72,9 +76,12 @@ public class QuestDatabaseCache {
         return list;
     }
 
-    public static boolean contains(String hash) {
+    /** Returns the matching hash, an empty string to download it, or null when caching is unavailable. */
+    @Nullable
+    public static String getCachedHash(String hash) {
         File file = getFile(hash);
-        return file != null && file.isFile();
+        if (file == null) return null;
+        return file.isFile() ? hash : "";
     }
 
     /**

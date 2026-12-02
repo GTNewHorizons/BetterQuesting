@@ -46,24 +46,25 @@ public class NetBulkSync {
     }
 
     public static void sendReset(@Nullable EntityPlayerMP player, boolean reset, boolean respond) {
-        NBTTagCompound payload = new NBTTagCompound();
-        payload.setBoolean("reset", reset);
-        payload.setBoolean("respond", respond);
-
         // Don't use this on a large server unless absolutely necessary!
         if (player == null) {
-            PacketSender.INSTANCE.sendToAll(new QuestingPacket(ID_NAME, payload));
+            PacketSender.INSTANCE.sendToAll(createResetPacket(reset, respond, null));
         } else if (respond && !player.playerNetServerHandler.func_147362_b()
             .isLocalChannel()) {
                 NetDatabaseCache.ServerSnapshot snapshot = NetDatabaseCache.getServerSnapshot();
-                PacketSender.INSTANCE.sendPreparedToPlayers(() -> {
-                    String hash = snapshot.hash();
-                    if (hash != null) payload.setString(TAG_DEFINITION_HASH, hash);
-                    return new QuestingPacket(ID_NAME, payload);
-                }, player);
+                PacketSender.INSTANCE
+                    .sendPreparedToPlayers(() -> createResetPacket(reset, true, snapshot.hash()), player);
             } else {
-                PacketSender.INSTANCE.sendToPlayers(new QuestingPacket(ID_NAME, payload), player);
+                PacketSender.INSTANCE.sendToPlayers(createResetPacket(reset, respond, null), player);
             }
+    }
+
+    static QuestingPacket createResetPacket(boolean reset, boolean respond, @Nullable String hash) {
+        NBTTagCompound payload = new NBTTagCompound();
+        payload.setBoolean("reset", reset);
+        payload.setBoolean("respond", respond);
+        if (hash != null) payload.setString(TAG_DEFINITION_HASH, hash);
+        return new QuestingPacket(ID_NAME, payload);
     }
 
     public static void sendSync(@Nonnull EntityPlayerMP player) {
@@ -139,7 +140,7 @@ public class NetBulkSync {
             if (BQ_Settings.loginDatabaseCache && !Minecraft.getMinecraft()
                 .isIntegratedServerRunning() && message.hasKey(TAG_DEFINITION_HASH, Constants.NBT.TAG_STRING)) {
                 String offeredHash = message.getString(TAG_DEFINITION_HASH);
-                cachedHash = QuestDatabaseCache.contains(offeredHash) ? offeredHash : "";
+                cachedHash = QuestDatabaseCache.getCachedHash(offeredHash);
             }
             requestSync(cachedHash);
         }
