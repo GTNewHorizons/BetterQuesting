@@ -2,6 +2,7 @@ package betterquesting.questing;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,6 +45,13 @@ public class QuestLineDatabase extends UuidDatabase<IQuestLine> implements IQues
     protected final List<UUID> lineOrder = new ArrayList<>();
     protected final QuestLineSorter SORTER = new QuestLineSorter(this);
 
+    // Tracks database operations that can change definitions while preserving their map entries
+    private long definitionRevision;
+
+    public long getDefinitionRevision() {
+        return definitionRevision;
+    }
+
     @Override
     public IQuestLine createNew(UUID lineID) {
         IQuestLine ql = new QuestLine();
@@ -62,7 +70,12 @@ public class QuestLineDatabase extends UuidDatabase<IQuestLine> implements IQues
 
     @Override
     public void removeQuest(UUID questID) {
-        values().forEach(ql -> ql.remove(questID));
+        for (IQuestLine chapter : values()) {
+            if (chapter != null && chapter.containsKey(questID)) {
+                definitionRevision++;
+                chapter.remove(questID);
+            }
+        }
     }
 
     @Override
@@ -84,6 +97,11 @@ public class QuestLineDatabase extends UuidDatabase<IQuestLine> implements IQues
     public void setOrderIndex(UUID lineID, int index) {
         lineOrder.remove(lineID);
         lineOrder.add(MathHelper.clamp_int(index, 0, lineOrder.size()), lineID);
+    }
+
+    /** Read-only view of the stored display order, which can include IDs absent from the database. */
+    public List<UUID> getStoredOrder() {
+        return Collections.unmodifiableList(lineOrder);
     }
 
     @Override
@@ -134,6 +152,7 @@ public class QuestLineDatabase extends UuidDatabase<IQuestLine> implements IQues
 
     @Override
     public synchronized void readFromNBT(NBTTagList json, boolean merge) {
+        definitionRevision++;
         if (!merge) {
             clear();
         }

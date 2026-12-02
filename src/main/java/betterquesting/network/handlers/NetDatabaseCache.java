@@ -5,7 +5,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -142,6 +144,9 @@ public class NetDatabaseCache {
     static final class ServerSnapshot {
 
         private final boolean noRewards;
+        private final long questRevision = QuestDatabase.INSTANCE.getDefinitionRevision();
+        private final long chapterRevision = QuestLineDatabase.INSTANCE.getDefinitionRevision();
+        private final List<UUID> chapterOrder = new ArrayList<>(QuestLineDatabase.INSTANCE.getStoredOrder());
         private final Map<UUID, ?> quests = new HashMap<>(QuestDatabase.INSTANCE);
         private final Map<UUID, ?> chapters = new HashMap<>(QuestLineDatabase.INSTANCE);
         private byte[] data;
@@ -152,7 +157,10 @@ public class NetDatabaseCache {
         }
 
         private boolean matchesDefinitions(boolean noRewards) {
-            return this.noRewards == noRewards && sameEntries(quests, QuestDatabase.INSTANCE)
+            return this.noRewards == noRewards && questRevision == QuestDatabase.INSTANCE.getDefinitionRevision()
+                && chapterRevision == QuestLineDatabase.INSTANCE.getDefinitionRevision()
+                && chapterOrder.equals(QuestLineDatabase.INSTANCE.getStoredOrder())
+                && sameEntries(quests, QuestDatabase.INSTANCE)
                 && sameEntries(chapters, QuestLineDatabase.INSTANCE);
         }
 

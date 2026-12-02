@@ -25,6 +25,13 @@ public class QuestDatabase extends UuidDatabase<IQuest> implements IQuestDatabas
     public static final QuestDatabase INSTANCE = new QuestDatabase();
     private static final ThreadLocal<Boolean> LOADED_PROGRESS_ONLY = new ThreadLocal<>();
 
+    // Tracks database operations that can change definitions while preserving their map entries
+    private long definitionRevision;
+
+    public long getDefinitionRevision() {
+        return definitionRevision;
+    }
+
     @Override
     public synchronized IQuest createNew(UUID questID) {
         IQuest quest = new QuestInstance();
@@ -50,6 +57,7 @@ public class QuestDatabase extends UuidDatabase<IQuest> implements IQuestDatabas
 
         IQuest removed = super.remove(questID);
         if (removed != null) {
+            definitionRevision++;
             for (IQuest quest : values()) {
                 removeReq(quest, questID);
             }
@@ -61,6 +69,7 @@ public class QuestDatabase extends UuidDatabase<IQuest> implements IQuestDatabas
     public UUID removeValue(IQuest value) {
         UUID questID = super.removeValue(value);
         if (questID != null) {
+            definitionRevision++;
             for (IQuest quest : values()) {
                 removeReq(quest, questID);
 
@@ -100,6 +109,7 @@ public class QuestDatabase extends UuidDatabase<IQuest> implements IQuestDatabas
 
     @Override
     public synchronized void readFromNBT(NBTTagList nbt, boolean merge) {
+        definitionRevision++;
         if (!merge) {
             clear();
         }
