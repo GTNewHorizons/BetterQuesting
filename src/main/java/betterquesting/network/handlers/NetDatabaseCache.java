@@ -5,6 +5,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 import javax.annotation.Nullable;
 
@@ -65,7 +68,7 @@ public class NetDatabaseCache {
      */
     static synchronized ServerSnapshot getServerSnapshot() {
         boolean noRewards = BQ_Settings.noRewards;
-        if (serverSnapshot == null || serverSnapshot.noRewards != noRewards) {
+        if (serverSnapshot == null || !serverSnapshot.matchesDefinitions(noRewards)) {
             NBTTagCompound definitions = snapshotDefinitions();
             ServerSnapshot snapshot = new ServerSnapshot(noRewards);
             BQThreadedIO.INSTANCE.enqueue(() -> snapshot.encode(definitions));
@@ -139,11 +142,27 @@ public class NetDatabaseCache {
     static final class ServerSnapshot {
 
         private final boolean noRewards;
+        private final Map<UUID, ?> quests = new HashMap<>(QuestDatabase.INSTANCE);
+        private final Map<UUID, ?> chapters = new HashMap<>(QuestLineDatabase.INSTANCE);
         private byte[] data;
         private String hash;
 
         private ServerSnapshot(boolean noRewards) {
             this.noRewards = noRewards;
+        }
+
+        private boolean matchesDefinitions(boolean noRewards) {
+            return this.noRewards == noRewards && sameEntries(quests, QuestDatabase.INSTANCE)
+                && sameEntries(chapters, QuestLineDatabase.INSTANCE);
+        }
+
+        // Add-ons can replace entries through the public BiMap and its mutable views
+        private static boolean sameEntries(Map<UUID, ?> captured, Map<UUID, ?> live) {
+            if (captured.size() != live.size()) return false;
+            for (Map.Entry<UUID, ?> entry : captured.entrySet()) {
+                if (live.get(entry.getKey()) != entry.getValue()) return false;
+            }
+            return true;
         }
 
         private void encode(NBTTagCompound definitions) {
