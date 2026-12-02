@@ -126,6 +126,7 @@ public class NetQuestSync {
         for (Map.Entry<UUID, IQuest> entry : quests) {
             UUID questId = entry.getKey();
             IQuest quest = entry.getValue();
+            if (quest == null) continue;
             NBTTagCompound questTag = new NBTTagCompound();
 
             if (config) {

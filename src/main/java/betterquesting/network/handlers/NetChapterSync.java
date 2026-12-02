@@ -61,11 +61,9 @@ public class NetChapterSync {
     static NBTTagCompound buildPayload(@Nullable Collection<UUID> chapterIDs) {
         NBTTagList data = new NBTTagList();
         List<Map.Entry<UUID, IQuestLine>> allSort = QuestLineDatabase.INSTANCE.getOrderedEntries();
-        Iterable<Map.Entry<UUID, IQuestLine>> chapters = chapterIDs == null ? allSort
-            : QuestLineDatabase.INSTANCE.filterKeys(chapterIDs)
-                .entrySet();
-
-        for (Map.Entry<UUID, IQuestLine> chapter : chapters) {
+        allSort.removeIf(entry -> entry.getValue() == null);
+        for (Map.Entry<UUID, IQuestLine> chapter : allSort) {
+            if (chapterIDs != null && !chapterIDs.contains(chapter.getKey())) continue;
             NBTTagCompound entry = new NBTTagCompound();
             NBTConverter.UuidValueType.QUEST_LINE.writeId(chapter.getKey(), entry);
             entry.setTag(

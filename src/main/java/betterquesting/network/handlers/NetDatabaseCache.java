@@ -58,7 +58,8 @@ public class NetDatabaseCache {
         NBTTagCompound snapshot = new NBTTagCompound();
         snapshot.setTag(TAG_QUESTS, NetQuestSync.buildPayload(null, null, true, false, false));
         snapshot.setTag(TAG_CHAPTERS, NetChapterSync.buildPayload(null));
-        return snapshot;
+        // Task writers can attach their own mutable NBT tags to the payload
+        return (NBTTagCompound) snapshot.copy();
     }
 
     public static synchronized void invalidateServerSnapshot() {
@@ -71,7 +72,14 @@ public class NetDatabaseCache {
     static synchronized ServerSnapshot getServerSnapshot() {
         boolean noRewards = BQ_Settings.noRewards;
         if (serverSnapshot == null || !serverSnapshot.matchesDefinitions(noRewards)) {
-            NBTTagCompound definitions = snapshotDefinitions();
+            NBTTagCompound definitions;
+            try {
+                definitions = snapshotDefinitions();
+            } catch (RuntimeException failure) {
+                BetterQuesting.logger.error("Could not capture quest definitions for login sync", failure);
+                serverSnapshot = null;
+                return new ServerSnapshot(noRewards);
+            }
             ServerSnapshot snapshot = new ServerSnapshot(noRewards);
             BQThreadedIO.INSTANCE.enqueue(() -> snapshot.encode(definitions));
             serverSnapshot = snapshot;
@@ -100,6 +108,10 @@ public class NetDatabaseCache {
                 return;
             }
         } else {
+            if (!BQ_Settings.loginDatabaseCache) {
+                NetBulkSync.requestSync(null);
+                return;
+            }
             data = QuestDatabaseCache.load(hash);
             if (data == null) {
                 // Request a fresh snapshot if the local copy is unavailable
@@ -120,7 +132,7 @@ public class NetDatabaseCache {
 
         NetQuestSync.onClient(snapshot.getCompoundTag(TAG_QUESTS));
         NetChapterSync.onClient(snapshot.getCompoundTag(TAG_CHAPTERS));
-        if (received) QuestDatabaseCache.store(hash, data);
+        if (received && BQ_Settings.loginDatabaseCache) QuestDatabaseCache.store(hash, data);
         BetterQuesting.logger.info(
             "Quest database {} {}: {} quests, {} chapters",
             hash,
