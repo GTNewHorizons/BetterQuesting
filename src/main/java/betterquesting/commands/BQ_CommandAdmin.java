@@ -21,6 +21,7 @@ import betterquesting.commands.admin.QuestCommandMigrateProgress;
 import betterquesting.commands.admin.QuestCommandPurge;
 import betterquesting.commands.admin.QuestCommandReportAllProgress;
 import betterquesting.commands.admin.QuestCommandReset;
+import betterquesting.commands.admin.QuestCommandRetryGlobalProgress;
 import betterquesting.core.BetterQuesting;
 import bq_standard.integration.vendingmachine.VmAdapter;
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -42,6 +43,7 @@ public class BQ_CommandAdmin extends CommandBase {
         coms.add(new QuestCommandReportAllProgress());
         coms.add(new QuestCommandCleanupQuestLine());
         coms.add(new QuestCommandMigrateProgress());
+        coms.add(new QuestCommandRetryGlobalProgress());
     }
 
     @Override

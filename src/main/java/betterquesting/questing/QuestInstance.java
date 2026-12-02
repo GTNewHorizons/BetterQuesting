@@ -1,6 +1,5 @@
 package betterquesting.questing;
 
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -44,14 +43,16 @@ import betterquesting.api2.utils.DirtyPlayerMarker;
 import betterquesting.api2.utils.ParticipantInfo;
 import betterquesting.core.BetterQuesting;
 import betterquesting.handlers.SaveLoadHandler;
+import betterquesting.questing.party.PartyManager;
 import betterquesting.questing.rewards.RewardStorage;
 import betterquesting.questing.tasks.TaskStorage;
 import betterquesting.storage.PropertyContainer;
 import betterquesting.storage.QuestSettings;
 import bq_standard.rewards.RewardChoice;
-import drethic.questbook.config.QBConfig;
 
 public class QuestInstance implements IQuest {
+
+    public static final String REWARD_FORFEITED = "rewardForfeited";
 
     private final TaskStorage tasks = new TaskStorage();
     private final RewardStorage rewards = new RewardStorage();
@@ -156,6 +157,8 @@ public class QuestInstance implements IQuest {
 
         UUID questID = QuestDatabase.INSTANCE.lookupKey(this);
 
+        if (!SaveLoadHandler.INSTANCE.canUseQuestProgress(this)
+            || !SaveLoadHandler.INSTANCE.ensurePlayerProgressLoaded(playerID)) return;
         if (isComplete(playerID) && (qInfo.getProperty(NativeProps.REPEAT_TIME) < 0 || rewards.size() <= 0)) {
             return;
         } else if (!canSubmit(player)) {
@@ -217,11 +220,17 @@ public class QuestInstance implements IQuest {
         if (rewards.size() <= 0) return true;
 
         boolean globallyClaimed = qInfo.getProperty(NativeProps.GLOBAL) && !qInfo.getProperty(NativeProps.GLOBAL_SHARE);
-        requireProgressLoaded(globallyClaimed ? null : uuid);
+        if (globallyClaimed) {
+            if (!SaveLoadHandler.INSTANCE.globalProgressReady(this)) return true;
+        } else {
+            requireProgressLoaded(uuid);
+        }
         synchronized (completeUsers) {
             if (globallyClaimed) {
+                NBTTagCompound own = completeUsers.get(uuid);
+                if (own != null && own.getBoolean("claimed")) return true;
                 for (NBTTagCompound entry : completeUsers.values()) {
-                    if (entry.getBoolean("claimed")) {
+                    if (entry.getBoolean("claimed") && !entry.getBoolean(REWARD_FORFEITED)) {
                         return true;
                     }
                 }
@@ -236,6 +245,7 @@ public class QuestInstance implements IQuest {
 
     @Override
     public boolean canClaimBasically(EntityPlayer player) {
+        if (!SaveLoadHandler.INSTANCE.canUseQuestProgress(this)) return false;
         UUID pID = QuestingAPI.getQuestingUUID(player);
         NBTTagCompound entry = getCompletionInfo(pID);
 
@@ -257,8 +267,9 @@ public class QuestInstance implements IQuest {
 
     @Override
     public void claimReward(EntityPlayer player, boolean forceChoice) {
-        ParticipantInfo pInfo = new ParticipantInfo(player);
-        List<UUID> playersToMark = QBConfig.syncQuestRewards ? pInfo.ALL_UUIDS : Collections.singletonList(pInfo.UUID);
+        if (!SaveLoadHandler.INSTANCE.canUseQuestProgress(this)) return;
+        List<UUID> playersToMark = PartyManager.INSTANCE.getRewardClaimants(player);
+        // A shared reward must be marked claimed for every member before anyone can claim it again
         if (!player.worldObj.isRemote && !SaveLoadHandler.INSTANCE.ensurePlayerProgressLoaded(playersToMark)) return;
 
         UUID questID = QuestDatabase.INSTANCE.lookupKey(this);
@@ -278,6 +289,7 @@ public class QuestInstance implements IQuest {
                 if (entry == null) {
                     entry = new NBTTagCompound();
                 }
+                entry.removeTag(REWARD_FORFEITED);
                 entry.setBoolean("claimed", true);
                 entry.setLong("timestamp", System.currentTimeMillis());
                 this.completeUsers.put(user, entry);
@@ -298,6 +310,7 @@ public class QuestInstance implements IQuest {
 
     @Override
     public boolean canSubmit(EntityPlayer player) {
+        if (!SaveLoadHandler.INSTANCE.canUseQuestProgress(this)) return false;
         if (player == null) return false;
 
         UUID playerID = QuestingAPI.getQuestingUUID(player);
@@ -332,6 +345,7 @@ public class QuestInstance implements IQuest {
 
     @Override
     public boolean isUnlocked(UUID uuid) {
+        if (!SaveLoadHandler.INSTANCE.canUseQuestProgress(this)) return false;
         if (preRequisites.isEmpty()) {
             return true;
         }
@@ -355,6 +369,7 @@ public class QuestInstance implements IQuest {
                 completeUsers.put(uuid, entry);
             }
 
+            entry.removeTag(REWARD_FORFEITED);
             entry.setBoolean("claimed", false);
             entry.setLong("timestamp", timestamp);
 
@@ -373,6 +388,7 @@ public class QuestInstance implements IQuest {
 
     @Override
     public boolean isUnlockable(UUID uuid) {
+        if (!SaveLoadHandler.INSTANCE.canUseQuestProgress(this)) return false;
         // TODO: determine if we need to recursively lookup parents
         // glease: currently we do not have whole chains mutually exclusive with each other here in gtnh,
         // but this might be useful for more quest driven packs. the performance implication dissuade me from
@@ -397,7 +413,7 @@ public class QuestInstance implements IQuest {
     @Override
     public boolean isComplete(UUID uuid) {
         if (qInfo.getProperty(NativeProps.GLOBAL)) {
-            requireProgressLoaded(null);
+            if (!SaveLoadHandler.INSTANCE.globalProgressReady(this)) return false;
             synchronized (completeUsers) {
                 return !completeUsers.isEmpty();
             }
@@ -408,6 +424,7 @@ public class QuestInstance implements IQuest {
 
     @Override
     public EnumQuestState getState(EntityPlayer player) {
+        if (!SaveLoadHandler.INSTANCE.canUseQuestProgress(this)) return EnumQuestState.LOCKED;
         UUID uuid = QuestingAPI.getQuestingUUID(player);
         if (this.isComplete(uuid)) {
             if (canClaimBasically(player)) {
@@ -676,6 +693,7 @@ public class QuestInstance implements IQuest {
             NBTTagCompound entry = completeUsers.get(uuid);
 
             if (entry != null) {
+                entry.removeTag(REWARD_FORFEITED);
                 entry.setBoolean("claimed", true);
                 entry.setLong("timestamp", timestamp);
             } else {

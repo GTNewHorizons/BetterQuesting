@@ -7,12 +7,14 @@ import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -85,12 +87,12 @@ public class QuestCommandDefaults extends QuestCommandBase {
 
     @Override
     public String getUsageSuffix() {
-        return "[save|load|set|exportlang] [file_name|json (load only)]";
+        return "<help|load|save|set|exportlang> [name]";
     }
 
     @Override
     public boolean validArgs(String[] args) {
-        return args.length == 2 || args.length == 3;
+        return args.length >= 1 && args.length <= 3;
     }
 
     @Override
@@ -99,12 +101,38 @@ public class QuestCommandDefaults extends QuestCommandBase {
         List<String> list = new ArrayList<>();
 
         if (args.length == 2) {
-            return CommandBase.getListOfStringsMatchingLastWord(args, "save", "load", "set", "exportlang");
+            return CommandBase.getListOfStringsMatchingLastWord(args, "help", "save", "load", "set", "exportlang");
         } else if (args.length == 3) {
-            if (args[1].equalsIgnoreCase("load")) {
-                return CommandBase.getListOfStringsMatchingLastWord(args, DEFAULT_FILE, JSON_LOAD_ARGUMENT);
+            boolean load = args[1].equalsIgnoreCase("load");
+            boolean set = args[1].equalsIgnoreCase("set");
+            if (load || set) {
+                File[] backups = new File(BQ_Settings.defaultDir, "saved_quests").listFiles();
+                if (backups != null) {
+                    for (File backup : backups) {
+                        String name = backup.getName();
+                        if (backup.isDirectory() && new File(backup, SETTINGS_FILE).isFile()) {
+                            list.add(name);
+                        } else if (load && backup.isFile() && name.endsWith(".json")) {
+                            list.add(name.substring(0, name.length() - 5));
+                        }
+                    }
+                }
             }
-            list.add(DEFAULT_FILE);
+            if (load) {
+                list.add(DEFAULT_FILE);
+                list.add(JSON_LOAD_ARGUMENT);
+                for (File directory : new File[] { new File(BQ_Settings.defaultDir),
+                    new File(BQ_Settings.defaultDir, "saved_quests") }) {
+                    File[] archives = directory.listFiles(file -> file.isFile() && isArchiveName(file.getName()));
+                    if (archives != null) {
+                        for (File archive : archives) {
+                            if (!list.contains(archive.getName())) list.add(archive.getName());
+                        }
+                    }
+                }
+            }
+            if (args[1].equalsIgnoreCase("exportlang")) list.add(DEFAULT_FILE);
+            return CommandBase.getListOfStringsMatchingLastWord(args, list.toArray(new String[0]));
         }
 
         return list;
@@ -117,6 +145,13 @@ public class QuestCommandDefaults extends QuestCommandBase {
 
     @Override
     public void runCommand(MinecraftServer server, CommandBase command, ICommandSender sender, String[] args) {
+        if (args.length == 1 || (args.length == 2 && args[1].equalsIgnoreCase("help"))) {
+            for (String topic : new String[] { "load", "json", "backup", "archive", "save", "named_save", "set",
+                "exportlang" }) {
+                sendChatMessage(sender, "betterquesting.cmd.default.help." + topic);
+            }
+            return;
+        }
         boolean loadJson = args.length == 3 && args[1].equalsIgnoreCase("load")
             && args[2].equalsIgnoreCase(JSON_LOAD_ARGUMENT);
         String databaseName;
@@ -141,11 +176,14 @@ public class QuestCommandDefaults extends QuestCommandBase {
                 if (loaded) {
                     SaveLoadHandler.INSTANCE.resetUpdate();
                 }
-            } else if (!dataDir.exists() && legacyFile.exists()) {
-                loadLegacy(sender, databaseName, legacyFile, false);
-            } else {
-                load(sender, databaseName, dataDir, false);
-            }
+            } else if (dataDir.isDirectory()
+                && (!isArchiveName(databaseName) || new File(dataDir, SETTINGS_FILE).isFile())) {
+                    load(sender, databaseName, dataDir, false);
+                } else if (!isArchiveName(databaseName) && legacyFile.isFile()) {
+                    loadQuestFile(sender, legacyFile.getName(), legacyFile, false);
+                } else {
+                    loadNamedArchive(sender, databaseName);
+                }
 
         } else if (args[1].equalsIgnoreCase("set") && args.length == 3) {
             set(sender, databaseName, dataDir);
@@ -172,9 +210,35 @@ public class QuestCommandDefaults extends QuestCommandBase {
             return loadDefaultJson(sender, loadWorldSettings);
         }
         sendChatMessage(sender, "betterquesting.cmd.default.loadarchive");
+        return loadQuestFile(sender, null, archive, loadWorldSettings);
+    }
+
+    private static boolean isArchiveName(String name) {
+        return name.toLowerCase(Locale.ROOT)
+            .endsWith(".gz");
+    }
+
+    private static void loadNamedArchive(@Nullable ICommandSender sender, String name) {
+        String filename = isArchiveName(name) ? name : name + ".json.gz";
+        if (filename.equals(new File(filename).getName()) && !filename.contains("\\") && !filename.contains(":")) {
+            File archive = new File(BQ_Settings.defaultDir, filename);
+            if (!archive.isFile()) archive = new File(BQ_Settings.defaultDir, "saved_quests/" + filename);
+            if (archive.isFile()) {
+                if (loadQuestFile(sender, filename, archive, false) && archive.equals(defaultArchive())) {
+                    SaveLoadHandler.INSTANCE.resetUpdate();
+                }
+                return;
+            }
+        }
+        sendChatMessage(sender, "betterquesting.cmd.default.none");
+    }
+
+    private static boolean loadQuestFile(@Nullable ICommandSender sender, @Nullable String name, File archive,
+        boolean loadWorldSettings) {
         try {
-            applyDatabase(sender, null, DefaultQuestArchive.read(archive.toPath()), loadWorldSettings);
-            return true;
+            NBTTagCompound database = isArchiveName(archive.getName()) ? DefaultQuestArchive.read(archive.toPath())
+                : DefaultQuestArchive.readJson(archive.toPath());
+            return applyDatabase(sender, name, database, loadWorldSettings);
         } catch (IOException failure) {
             QuestingAPI.getLogger()
                 .error("Failed to load default quests from {}", archive, failure);
@@ -193,8 +257,7 @@ public class QuestCommandDefaults extends QuestCommandBase {
             sendChatMessage(sender, "betterquesting.cmd.default.none");
             return false;
         }
-        loadLegacy(sender, null, legacyFile, loadWorldSettings);
-        return true;
+        return loadQuestFile(sender, null, legacyFile, loadWorldSettings);
     }
 
     public static NBTTagCompound readDefaultSettings() throws IOException {
@@ -263,6 +326,10 @@ public class QuestCommandDefaults extends QuestCommandBase {
     }
 
     private static boolean rejectReservedBackupName(@Nullable ICommandSender sender, @Nullable String databaseName) {
+        if (databaseName != null && isArchiveName(databaseName)) {
+            sendChatMessage(sender, "betterquesting.cmd.default.archivename");
+            return true;
+        }
         if (!JSON_LOAD_ARGUMENT.equalsIgnoreCase(databaseName)) return false;
         sendChatMessage(sender, "betterquesting.cmd.default.reservedname");
         return true;
@@ -463,17 +530,16 @@ public class QuestCommandDefaults extends QuestCommandBase {
             return false;
         }
         try {
-            applyDatabase(sender, databaseName, readDirectory(dataDir, false), loadWorldSettings);
-            return true;
+            return applyDatabase(sender, databaseName, readDirectory(dataDir), loadWorldSettings);
         } catch (IOException failure) {
             QuestingAPI.getLogger()
                 .error("Failed to load default quests from {}", dataDir, failure);
-            sendChatMessage(sender, "betterquesting.cmd.error");
+            sendChatMessage(sender, "betterquesting.cmd.default.loaderror", failure.getMessage());
             return false;
         }
     }
 
-    private static NBTTagCompound readDirectory(File dataDir, boolean validate) throws IOException {
+    private static NBTTagCompound readDirectory(File dataDir) throws IOException {
         File settingsFile = new File(dataDir, SETTINGS_FILE);
         if (!settingsFile.isFile()) throw new IOException("Missing quest settings: " + settingsFile);
 
@@ -489,8 +555,8 @@ public class QuestCommandDefaults extends QuestCommandBase {
             while (files.hasNext()) {
                 File file = files.next()
                     .toFile();
-                NBTTagCompound quest = readDefinition(file, validate);
-                if (validate && !questIds.add(requireQuestId(quest, "questID", file))) {
+                NBTTagCompound quest = readDefinitionStrict(file);
+                if (!questIds.add(requireQuestId(quest, "questID", file))) {
                     throw new IOException("Duplicate quest ID in " + file);
                 }
                 quests.appendTag(quest);
@@ -504,7 +570,7 @@ public class QuestCommandDefaults extends QuestCommandBase {
         for (File folder : folders) {
             File header = new File(folder, QUEST_LINE_FILE);
             if (!header.isFile()) throw new IOException("Missing quest chapter header: " + header);
-            NBTTagCompound chapter = readDefinition(header, validate);
+            NBTTagCompound chapter = readDefinitionStrict(header);
             File[] files = folder.listFiles(
                 file -> file.isFile() && file.getName()
                     .endsWith(".json"));
@@ -513,18 +579,15 @@ public class QuestCommandDefaults extends QuestCommandBase {
             Set<UUID> chapterQuestIds = new HashSet<>();
             for (File file : files) {
                 if (file.equals(header)) continue;
-                NBTTagCompound entry = readDefinition(file, validate);
-                if (validate) {
-                    UUID questId = requireQuestId(entry, "id", file);
-                    if (!questIds.contains(questId)) throw new IOException("Missing quest for " + file);
-                    if (!chapterQuestIds.add(questId)) throw new IOException("Duplicate chapter entry in " + file);
-                }
+                NBTTagCompound entry = readDefinitionStrict(file);
+                UUID questId = requireQuestId(entry, "id", file);
+                if (!questIds.contains(questId)) throw new IOException("Missing quest for " + file);
+                if (!chapterQuestIds.add(questId)) throw new IOException("Duplicate chapter entry in " + file);
                 entries.appendTag(entry);
             }
             chapter.setTag("quests", entries);
-            UUID id = validate ? NBTConverter.UuidValueType.QUEST_LINE.tryReadId(chapter)
-                .orElseThrow(() -> new IOException("Missing chapter ID in " + header))
-                : NBTConverter.UuidValueType.QUEST_LINE.readId(chapter);
+            UUID id = NBTConverter.UuidValueType.QUEST_LINE.tryReadId(chapter)
+                .orElseThrow(() -> new IOException("Missing chapter ID in " + header));
             if (chapters.put(id, chapter) != null) throw new IOException("Duplicate quest chapter: " + folder);
         }
 
@@ -544,15 +607,14 @@ public class QuestCommandDefaults extends QuestCommandBase {
         if (!chapters.isEmpty()) throw new IOException("Missing entries in the quest chapter order");
 
         NBTTagCompound database = new NBTTagCompound();
-        database.setTag("questSettings", readDefinition(settingsFile, validate));
+        database.setTag("questSettings", readDefinitionStrict(settingsFile));
         database.setTag("questDatabase", quests);
         database.setTag("questLines", ordered);
         database.setString("format", BetterQuesting.FORMAT);
         return database;
     }
 
-    private static NBTTagCompound readDefinition(File file, boolean validate) throws IOException {
-        if (!validate) return readDefinition(file);
+    private static NBTTagCompound readDefinitionStrict(File file) throws IOException {
         try (BufferedReader reader = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
             return NBTConverter.readTypedCompound(JsonHelper.readObject(reader));
         } catch (IOException failure) {
@@ -561,7 +623,7 @@ public class QuestCommandDefaults extends QuestCommandBase {
     }
 
     private static UUID requireQuestId(NBTTagCompound quest, String legacyKey, File file) throws IOException {
-        if (quest.hasKey(legacyKey, Constants.NBT.TAG_INT)) {
+        if (quest.hasKey(legacyKey, Constants.NBT.TAG_INT) && quest.getInteger(legacyKey) >= 0) {
             return NBTConverter.UuidValueType.QUEST.tryReadId(quest)
                 .orElseGet(() -> UuidConverter.convertLegacyId(quest.getInteger(legacyKey)));
         }
@@ -582,23 +644,48 @@ public class QuestCommandDefaults extends QuestCommandBase {
         }
     }
 
-    private static void applyDatabase(@Nullable ICommandSender sender, @Nullable String databaseName,
+    /** Loads the world's saved quest definitions and returns the build version recorded in the save. */
+    public static String loadWorldDatabase(Path path) {
+        try {
+            NBTTagCompound database = DefaultQuestArchive.readJson(path);
+            if (!applyDatabase(null, null, database, true)) throw new IOException("Invalid quest definitions");
+            return database.getString("build");
+        } catch (IOException | RuntimeException failure) {
+            throw new IllegalStateException(
+                "Could not load the world's quest database at " + path.toAbsolutePath()
+                    + ". Repair this file or restore it from a backup before restarting.",
+                failure);
+        }
+    }
+
+    private static boolean applyDatabase(@Nullable ICommandSender sender, @Nullable String databaseName,
         NBTTagCompound database, boolean loadWorldSettings) {
-        boolean editMode = QuestSettings.INSTANCE.getProperty(NativeProps.EDIT_MODE);
-        boolean hardMode = QuestSettings.INSTANCE.getProperty(NativeProps.HARDCORE);
-        NBTTagList progress = loadWorldSettings ? null
-            : QuestDatabase.INSTANCE.writeLoadedProgressToNBT(new NBTTagList(), null);
-
-        QuestSettings.INSTANCE.readFromNBT(database.getCompoundTag("questSettings"));
-        QuestDatabase.INSTANCE.readFromNBT(database.getTagList("questDatabase", Constants.NBT.TAG_COMPOUND), false);
-        QuestLineDatabase.INSTANCE.readFromNBT(database.getTagList("questLines", Constants.NBT.TAG_COMPOUND), false);
-
-        if (!loadWorldSettings) {
-            QuestDatabase.INSTANCE.readLoadedProgressFromNBT(progress, false);
-            QuestSettings.INSTANCE.setProperty(NativeProps.EDIT_MODE, editMode);
-            QuestSettings.INSTANCE.setProperty(NativeProps.HARDCORE, hardMode);
+        QuestDatabase quests = new QuestDatabase();
+        QuestLineDatabase chapters = new QuestLineDatabase();
+        QuestSettings settings = new QuestSettings();
+        try {
+            quests.readFromNBT(database.getTagList("questDatabase", Constants.NBT.TAG_COMPOUND), false);
+            chapters.readFromNBT(database.getTagList("questLines", Constants.NBT.TAG_COMPOUND), false);
+            settings.readFromNBT(database.getCompoundTag("questSettings"));
+            if (!loadWorldSettings) {
+                quests.readLoadedProgressFromNBT(
+                    QuestDatabase.INSTANCE.writeLoadedProgressToNBT(new NBTTagList(), null),
+                    false);
+                settings.setProperty(NativeProps.EDIT_MODE, QuestSettings.INSTANCE.getProperty(NativeProps.EDIT_MODE));
+                settings.setProperty(NativeProps.HARDCORE, QuestSettings.INSTANCE.getProperty(NativeProps.HARDCORE));
+            }
+        } catch (RuntimeException failure) {
+            QuestingAPI.getLogger()
+                .error("Could not apply quest definitions", failure);
+            sendChatMessage(sender, "betterquesting.cmd.error");
+            return false;
         }
 
+        QuestLineDatabase.INSTANCE.setOrderedEntries(chapters.getOrderedEntries());
+        QuestDatabase.INSTANCE.clear();
+        QuestDatabase.INSTANCE.putAll(quests);
+        SaveLoadHandler.INSTANCE.ensureGlobalProgressLoaded();
+        QuestSettings.INSTANCE.readFromNBT(settings.writeToNBT(new NBTTagCompound()));
         if (databaseName != null && !databaseName.equalsIgnoreCase(DEFAULT_FILE)) {
             sendChatMessage(sender, "betterquesting.cmd.default.load2", databaseName);
         } else {
@@ -612,6 +699,7 @@ public class QuestCommandDefaults extends QuestCommandBase {
         NetQuestSync.quickSync(null, true, true);
         NetChapterSync.sendSync(null, null);
         SaveLoadHandler.INSTANCE.markDirty();
+        return true;
     }
 
     public static void set(@Nullable ICommandSender sender, @Nullable String databaseName, File dataDir) {
@@ -620,42 +708,63 @@ public class QuestCommandDefaults extends QuestCommandBase {
             return;
         }
 
-        if (defaultArchive().isFile()) {
-            try {
-                if (refreshDefaultArchive(sender, readDirectory(dataDir, true))) {
-                    sendChatMessage(sender, "betterquesting.cmd.default.set", databaseName);
-                }
-            } catch (IOException failure) {
-                QuestingAPI.getLogger()
-                    .error("Failed to set default quests from {}", dataDir, failure);
-                sendChatMessage(sender, "betterquesting.cmd.default.invalidsource", failure.getMessage());
-            }
-            return;
-        }
-
-        File defDir = new File(BQ_Settings.defaultDir, DEFAULT_FILE);
-
-        if (defDir.exists()) {
-            try {
-                FileUtils.deleteDirectory(defDir);
-            } catch (IOException e) {
-                QuestingAPI.getLogger()
-                    .log(Level.ERROR, "Failed to delete directory\n" + defDir, e);
-                sendChatMessage(sender, "betterquesting.cmd.error");
-                return;
-            }
-        }
-
         try {
-            FileUtils.copyDirectory(dataDir, defDir);
-        } catch (IOException e) {
+            installDefaults(dataDir);
+        } catch (IOException | RuntimeException failure) {
             QuestingAPI.getLogger()
-                .log(Level.ERROR, "Failed to copy directory\n" + dataDir, e);
-            sendChatMessage(sender, "betterquesting.cmd.error");
+                .error("Failed to set default quests from {}", dataDir, failure);
+            sendChatMessage(sender, "betterquesting.cmd.default.invalidsource", failure.getMessage());
             return;
         }
 
         sendChatMessage(sender, "betterquesting.cmd.default.set", databaseName);
+    }
+
+    private static void installDefaults(File source) throws IOException {
+        Path target = defaultDirectory().toPath();
+        Path archive = defaultArchive().toPath();
+        boolean updateArchive = Files.isRegularFile(archive);
+        Path staging = Files.createTempDirectory(target.getParent(), ".default-quests-");
+        Path next = staging.resolve("next");
+        Path previous = staging.resolve("previous");
+        boolean keepBackup = false;
+        try {
+            FileUtils.copyDirectory(source, next.toFile());
+            NBTTagCompound database = readDirectory(next.toFile());
+            Path nextArchive = staging.resolve(DefaultQuestArchive.FILE_NAME);
+            if (updateArchive) DefaultQuestArchive.write(nextArchive, database);
+            if (Files.exists(target)) Files.move(target, previous, StandardCopyOption.ATOMIC_MOVE);
+            try {
+                Files.move(next, target, StandardCopyOption.ATOMIC_MOVE);
+                if (updateArchive) {
+                    Files.move(
+                        nextArchive,
+                        archive,
+                        StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING);
+                }
+            } catch (IOException failure) {
+                try {
+                    if (!Files.exists(next)) Files.move(target, next, StandardCopyOption.ATOMIC_MOVE);
+                    if (Files.exists(previous)) Files.move(previous, target, StandardCopyOption.ATOMIC_MOVE);
+                } catch (IOException rollbackFailure) {
+                    keepBackup = true;
+                    failure.addSuppressed(rollbackFailure);
+                    QuestingAPI.getLogger()
+                        .error("Could not restore default quest files. Backup in {}", staging);
+                }
+                throw failure;
+            }
+        } finally {
+            if (!keepBackup) {
+                try {
+                    FileUtils.deleteDirectory(staging.toFile());
+                } catch (IOException cleanupFailure) {
+                    QuestingAPI.getLogger()
+                        .warn("Could not remove {}", staging, cleanupFailure);
+                }
+            }
+        }
     }
 
     public static void exportLang(@Nullable ICommandSender sender, @Nullable String databaseName, File dataDir) {

@@ -2,9 +2,11 @@ package betterquesting.handlers;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryIteratorException;
@@ -14,6 +16,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -21,15 +24,16 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Lock;
 
 import net.minecraft.nbt.NBTBase;
@@ -46,6 +50,7 @@ import com.google.gson.stream.JsonWriter;
 import betterquesting.api.events.DatabaseEvent;
 import betterquesting.api.events.DatabaseEvent.DBType;
 import betterquesting.api.properties.NativeProps;
+import betterquesting.api.questing.IQuest;
 import betterquesting.api.questing.party.IParty;
 import betterquesting.api.storage.BQ_Settings;
 import betterquesting.api.utils.JsonHelper;
@@ -80,11 +85,17 @@ public class SaveLoadHandler {
     private final Set<UUID> dirtyPlayers = new ConcurrentSet<>();
     private final Set<UUID> loadedPlayers = new ConcurrentSet<>();
     private final Set<UUID> loadingPlayers = new HashSet<>();
-    private final Set<UUID> failedReads = new HashSet<>();
+    private final Map<UUID, Long> failedReads = new HashMap<>();
+    private static final long READ_RETRY_NANOS = TimeUnit.SECONDS.toNanos(10);
     private final Map<UUID, Future<Void>> pendingWrites = new HashMap<>();
     private final Striped<Lock> progressFileLocks = Striped.lazyWeakLock(256);
     private CompletableFuture<ProgressRewriteResult> progressRewrite;
-    private boolean allProgressLoaded;
+    private volatile boolean allProgressLoaded;
+    private long lastFailedGlobalRead;
+    private boolean globalReadFailed;
+    private GlobalQuestIndex globalIndex;
+    private final Set<IQuest> indexedQuests = Collections.newSetFromMap(new IdentityHashMap<>());
+    private boolean globalIndexFailed;
 
     public boolean hasUpdate() {
         return this.hasUpdate;
@@ -110,6 +121,7 @@ public class SaveLoadHandler {
     public void loadDatabases(MinecraftServer server) {
         NetDatabaseCache.invalidateServerSnapshot();
         hasUpdate = false;
+        dirProgress = null;
 
         if (BetterQuesting.proxy.isClient()) {
             GuiHome.bookmark = null;
@@ -127,6 +139,7 @@ public class SaveLoadHandler {
         fileLives = new File(BQ_Settings.curWorldDir, "LifeDatabase.json");
         fileNames = new File(BQ_Settings.curWorldDir, "NameCache.json");
 
+        globalIndex = new GlobalQuestIndex(new File(BQ_Settings.curWorldDir, "QuestProgress").toPath());
         loadConfig();
 
         LoadParties();
@@ -141,10 +154,25 @@ public class SaveLoadHandler {
         BetterQuesting.logger.info("Loaded " + NameCache.INSTANCE.size() + " names");
 
         dirProgress = new File(BQ_Settings.curWorldDir, "QuestProgress");
+        if (hasRepeatableGlobalQuest()) {
+            ensureAllProgressLoaded();
+        }
         MinecraftForge.EVENT_BUS.post(new DatabaseEvent.Load(DBType.ALL));
     }
 
+    private static boolean hasRepeatableGlobalQuest() {
+        for (IQuest quest : QuestDatabase.INSTANCE.values()) {
+            if (quest != null && quest.getProperty(NativeProps.GLOBAL)
+                && quest.getProperty(NativeProps.REPEAT_TIME) >= 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void saveDatabases() {
+        // Forge can save the world during shutdown after a failed startup
+        if (dirProgress == null) return;
         List<Future<Void>> allFutures = new ArrayList<>(5);
 
         if (!BQ_Settings.dirtyMode || isDirty || QuestSettings.INSTANCE.getProperty(NativeProps.EDIT_MODE)) {
@@ -186,6 +214,10 @@ public class SaveLoadHandler {
         failedReads.clear();
         pendingWrites.clear();
         allProgressLoaded = false;
+        globalReadFailed = false;
+        globalIndex = null;
+        indexedQuests.clear();
+        globalIndexFailed = false;
 
         QuestSettings.INSTANCE.reset();
         QuestDatabase.INSTANCE.clear();
@@ -209,7 +241,9 @@ public class SaveLoadHandler {
         int packVer = 0;
         String packName = "";
 
-        if (fileDatabase.exists()) {
+        Path database = fileDatabase.toPath();
+        if (!Files.notExists(database, LinkOption.NOFOLLOW_LINKS)) {
+            String buildVer = QuestCommandDefaults.loadWorldDatabase(database);
             try {
                 QuestSettings settings = new QuestSettings();
                 settings.readFromNBT(QuestCommandDefaults.readDefaultSettings());
@@ -219,11 +253,6 @@ public class SaveLoadHandler {
                 BetterQuesting.logger.error("Could not read default quest settings", failure);
             }
 
-            // Getting the build version like this is a bit wasteful, as we read the JSON twice.
-            // Perhaps we should improve this.
-            JsonObject databaseJson = JsonHelper.ReadFromFile(fileDatabase);
-            String buildVer = NBTConverter.JSONtoNBT_Object(databaseJson, new NBTTagCompound(), true)
-                .getString("build");
             String currVer = Loader.instance()
                 .activeModContainer()
                 .getVersion();
@@ -257,8 +286,6 @@ public class SaveLoadHandler {
                     fileLives,
                     new File(BQ_Settings.curWorldDir + "/backup/" + fsVer, "LifeDatabase_backup_" + fsVer + ".json"));
             }
-
-            QuestCommandDefaults.loadLegacy(null, null, fileDatabase, true);
         } else { // LOAD DEFAULTS
             isDirty = QuestCommandDefaults.loadDefaults(null, true);
             QuestSettings.INSTANCE.setProperty(NativeProps.EDIT_MODE, false); // Force edit off
@@ -305,12 +332,15 @@ public class SaveLoadHandler {
     public boolean ensurePlayerProgressLoaded(UUID player) {
         if (dirProgress == null || loadedPlayers.contains(player)) return true;
         synchronized (this) {
+            Long lastFailure = failedReads.get(player);
+            if (lastFailure != null && System.nanoTime() - lastFailure < READ_RETRY_NANOS) return false;
             try {
                 loadPlayerProgress(player);
                 return true;
             } catch (IOException e) {
-                if (failedReads.add(player)) {
-                    BetterQuesting.logger.error("Could not load BetterQuesting progress for {}", player, e);
+                if (failedReads.put(player, System.nanoTime()) == null) {
+                    BetterQuesting.logger
+                        .error("Could not load BetterQuesting progress from {}", playerProgressFile(player), e);
                 }
                 return false;
             }
@@ -324,12 +354,68 @@ public class SaveLoadHandler {
         return true;
     }
 
-    public boolean ensureParticipantProgressLoaded(UUID player) {
-        if (!ensurePlayerProgressLoaded(player)) return false;
-        DBEntry<IParty> party = PartyManager.INSTANCE.getParty(player);
-        return party == null || ensurePlayerProgressLoaded(
-            party.getValue()
-                .getMembers());
+    public List<UUID> loadReadablePlayerProgress(Collection<UUID> players) {
+        List<UUID> readable = new ArrayList<>(players.size());
+        for (UUID player : players) {
+            if (ensurePlayerProgressLoaded(player)) readable.add(player);
+        }
+        return readable;
+    }
+
+    public boolean hasFailedProgressRead(UUID player) {
+        if (dirProgress == null || loadedPlayers.contains(player)) return false;
+        synchronized (this) {
+            return failedReads.containsKey(player);
+        }
+    }
+
+    /** Replaces an unreadable record only after its owner requests recovery. */
+    public int recoverPartyProgress(UUID player) throws IOException {
+        File directory = dirProgress;
+        if (directory == null || loadedPlayers.contains(player)) return -1;
+        Lock lock = progressFileLocks.get(player);
+        lock.lock();
+        try {
+            synchronized (this) {
+                checkProgressDirectory(directory);
+                if (loadedPlayers.contains(player) || !failedReads.containsKey(player)) return -1;
+                Path file = playerProgressFile(player);
+                byte[] original = Files.readAllBytes(file);
+                try (InputStreamReader reader = new InputStreamReader(
+                    new ByteArrayInputStream(original),
+                    StandardCharsets.UTF_8.newDecoder())) {
+                    PlayerProgressJson.readRecord(reader, player);
+                } catch (PlayerProgressJson.UnsupportedVersionException failure) {
+                    throw failure;
+                } catch (IOException invalidRecord) {
+                    DBEntry<IParty> party = PartyManager.INSTANCE.getParty(player);
+                    if (party == null) throw new IllegalStateException("betterquesting.cmd.recover.no_source");
+                    List<UUID> members = new ArrayList<>(
+                        party.getValue()
+                            .getMembers());
+                    members.remove(player);
+                    List<UUID> donors = loadReadablePlayerProgress(members);
+                    if (donors.isEmpty()) throw new IllegalStateException("betterquesting.cmd.recover.no_source");
+                    NBTTagList recovered = QuestDatabase.INSTANCE.recoverPartyCompletions(player, donors);
+                    if (recovered.tagCount() == 0) throw new IllegalStateException("betterquesting.cmd.recover.empty");
+                    Path backup = Files.createTempFile(file.getParent(), player + ".", ".bak");
+                    Files.write(backup, original, StandardOpenOption.WRITE, StandardOpenOption.SYNC);
+                    writePlayerProgress(directory, file, player, recovered);
+                    loadPlayerProgress(player);
+                    BetterQuesting.logger.info(
+                        "Recovered {} quests for {}. Original progress saved to {}",
+                        recovered.tagCount(),
+                        player,
+                        backup);
+                    return recovered.tagCount();
+                }
+                // The original file may already have been restored since login
+                loadPlayerProgress(player);
+                return -1;
+            }
+        } finally {
+            lock.unlock();
+        }
     }
 
     private void loadPlayerProgress(UUID player) throws IOException {
@@ -337,7 +423,7 @@ public class SaveLoadHandler {
         try {
             readPlayerProgress(player);
             loadedPlayers.add(player);
-            failedReads.remove(player);
+            if (failedReads.remove(player) != null) globalReadFailed = false;
         } catch (RuntimeException e) {
             throw new IOException("Could not apply player progress for " + player, e);
         } finally {
@@ -356,16 +442,71 @@ public class SaveLoadHandler {
         QuestDatabase.INSTANCE.readLoadedProgressFromNBT(record.progress(), true);
     }
 
+    public boolean canUseQuestProgress(IQuest quest) {
+        if (dirProgress == null || allProgressLoaded) return true;
+        if (quest.getProperty(NativeProps.GLOBAL) && !globalProgressReady(quest)) return false;
+        for (UUID id : quest.getRequirements()) {
+            IQuest parent = QuestDatabase.INSTANCE.get(id);
+            if (parent != null && parent.getProperty(NativeProps.GLOBAL) && !globalProgressReady(parent)) return false;
+        }
+        return true;
+    }
+
+    public synchronized boolean globalProgressReady(IQuest quest) {
+        return dirProgress == null || allProgressLoaded
+            || indexedQuests.contains(quest)
+            || ensureGlobalProgressLoaded();
+    }
+
     public synchronized boolean ensureGlobalProgressLoaded() {
-        return allProgressLoaded || QuestDatabase.INSTANCE.values()
-            .stream()
-            .filter(Objects::nonNull)
-            .noneMatch(quest -> quest.getProperty(NativeProps.GLOBAL)) || ensureAllProgressLoaded();
+        if (dirProgress == null || allProgressLoaded) return true;
+        if (globalIndexFailed) return false;
+        Map<UUID, IQuest> globals = new HashMap<>();
+        QuestDatabase.INSTANCE.forEach(
+            (id, quest) -> { if (quest != null && quest.getProperty(NativeProps.GLOBAL)) globals.put(id, quest); });
+        indexedQuests.retainAll(globals.values());
+        if (indexedQuests.containsAll(globals.values())) return true;
+        try {
+            NBTTagList entries = new NBTTagList();
+            globalIndex.collect(globals.keySet(), loadedPlayers, entries);
+            QuestDatabase.INSTANCE.readLoadedProgressFromNBT(entries, true);
+            indexedQuests.addAll(globals.values());
+            return true;
+        } catch (IOException | DirectoryIteratorException e) {
+            globalIndexFailed = true;
+            indexedQuests.clear();
+            BetterQuesting.logger.error(
+                "Could not prepare global quest progress. After fixing the file, run /bq_admin retryglobalprogress.",
+                e);
+            return false;
+        }
+    }
+
+    public synchronized boolean retryGlobalProgressLoad() {
+        globalIndexFailed = false;
+        return ensureGlobalProgressLoaded();
+    }
+
+    public synchronized void saveGlobalQuestIndex() {
+        if (dirProgress == null || globalIndex == null
+            || globalIndexFailed
+            || !dirtyPlayers.isEmpty()
+            || (progressRewrite != null && !progressRewrite.isDone())
+            || pendingWrites.values()
+                .stream()
+                .anyMatch(write -> !write.isDone()))
+            return;
+        try {
+            globalIndex.save(loadedPlayers);
+        } catch (IOException | RuntimeException e) {
+            BetterQuesting.logger.warn("Could not save global quest index", e);
+        }
     }
 
     public synchronized boolean ensureAllProgressLoaded() {
         if (dirProgress == null || allProgressLoaded) return true;
 
+        if (globalReadFailed && System.nanoTime() - lastFailedGlobalRead < READ_RETRY_NANOS) return false;
         Set<UUID> players = new HashSet<>();
         try (DirectoryStream<Path> files = Files.newDirectoryStream(dirProgress.toPath(), "*.json")) {
             for (Path file : files) {
@@ -375,11 +516,18 @@ public class SaveLoadHandler {
         } catch (NoSuchFileException ignored) {
             // A new world has no progress directory
         } catch (IOException | DirectoryIteratorException e) {
+            globalReadFailed = true;
+            lastFailedGlobalRead = System.nanoTime();
             BetterQuesting.logger.error("Could not list BetterQuesting player progress", e);
             return false;
         }
 
-        boolean ready = ensurePlayerProgressLoaded(players);
+        boolean ready = true;
+        for (UUID player : players) {
+            if (!ensurePlayerProgressLoaded(player)) ready = false;
+        }
+        globalReadFailed = !ready;
+        if (!ready) lastFailedGlobalRead = System.nanoTime();
         allProgressLoaded = ready && loadingPlayers.isEmpty();
         return ready;
     }
@@ -389,7 +537,7 @@ public class SaveLoadHandler {
             .resolve(player.toString() + ".json");
     }
 
-    private static UUID playerId(Path file) {
+    static UUID playerId(Path file) {
         String name = file.getFileName()
             .toString();
         if (name.length() != 41 || !name.endsWith(".json")) return null;

@@ -300,6 +300,7 @@ public class NetQuestEdit {
             }
         }
 
+        SaveLoadHandler.INSTANCE.ensureGlobalProgressLoaded();
         SaveLoadHandler.INSTANCE.markDirty();
         NetQuestSync.sendSync(null, questIDs, true, false);
     }

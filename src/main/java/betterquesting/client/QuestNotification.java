@@ -45,7 +45,6 @@ public class QuestNotification {
 
     private static final List<QuestNotice> notices = new ArrayList<>();
     private static GuiScreen pendingScreen = null;
-    private static boolean hintShownThisSession = false;
 
     public static void setPendingScreen(GuiScreen screen) {
         pendingScreen = screen;
@@ -65,15 +64,13 @@ public class QuestNotification {
             }
             return;
         }
-        boolean showHint = !BQ_Settings.notificationHintSeen && !hintShownThisSession;
-        if (showHint) hintShownThisSession = true;
-        notices.add(new QuestNotice(mainTxt, subTxt, icon, sound, config, showHint));
+        notices.add(new QuestNotice(mainTxt, subTxt, icon, sound, config));
     }
 
-    /** Fire a one-off notice for the editor preview, using the same resolution path but never the hint. */
+    /** Fire a one-off notice for the editor preview, using the same resolution path. */
     public static void previewNotice(String mainTxt, String subTxt, ItemStack icon, String sound, NoticeConfig config) {
         if ("off".equals(effStyle(config))) return;
-        notices.add(new QuestNotice(mainTxt, subTxt, icon, sound, config, false));
+        notices.add(new QuestNotice(mainTxt, subTxt, icon, sound, config));
     }
 
     /** False when this config would resolve to no notification (player "off" or quest "off"). */
@@ -110,9 +107,6 @@ public class QuestNotification {
     }
 
     private static String resolveSubtitle(QuestNotice notice) {
-        if (notice.showHint) {
-            return QuestTranslation.translate("betterquesting.notice.customize_hint");
-        }
         String custom = notice.config.subtitleText;
         if (custom != null && !custom.isEmpty()) return QuestTranslation.translate(custom);
         return notice.subTxt != null ? QuestTranslation.translate(notice.subTxt) : null;
@@ -315,7 +309,6 @@ public class QuestNotification {
 
         public long startTime;
         public boolean init = false;
-        public final boolean showHint;
         private final String mainTxt;
         private final String subTxt;
         private final ItemStack icon;
@@ -323,18 +316,16 @@ public class QuestNotification {
         private final NoticeConfig config;
 
         public QuestNotice(String mainTxt, String subTxt, ItemStack icon, String sound) {
-            this(mainTxt, subTxt, icon, sound, new NoticeConfig(), false);
+            this(mainTxt, subTxt, icon, sound, new NoticeConfig());
         }
 
-        public QuestNotice(String mainTxt, String subTxt, ItemStack icon, String sound, NoticeConfig config,
-            boolean showHint) {
+        public QuestNotice(String mainTxt, String subTxt, ItemStack icon, String sound, NoticeConfig config) {
             this.startTime = Minecraft.getSystemTime();
             this.mainTxt = mainTxt;
             this.subTxt = subTxt;
             this.icon = icon;
             this.sound = sound;
             this.config = config;
-            this.showHint = showHint;
         }
 
         public float getTime() {
