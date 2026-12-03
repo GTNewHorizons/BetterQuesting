@@ -17,6 +17,7 @@ import betterquesting.api.questing.IQuestLine;
 import betterquesting.api.questing.IQuestLineEntry;
 import betterquesting.commands.QuestCommandBase;
 import betterquesting.core.BetterQuesting;
+import betterquesting.handlers.SaveLoadHandler;
 import betterquesting.questing.QuestDatabase;
 import betterquesting.questing.QuestLineDatabase;
 
@@ -57,6 +58,7 @@ public class QuestCommandCleanupQuestLine extends QuestCommandBase {
                 }
             }
         }
+        if (removed > 0) SaveLoadHandler.INSTANCE.markDirty();
         sender.addChatMessage(new ChatComponentTranslation("betterquesting.cmd.cleanup_questline.completed", removed));
     }
 }
