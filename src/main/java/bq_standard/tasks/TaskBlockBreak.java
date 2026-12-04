@@ -1,16 +1,16 @@
 package bq_standard.tasks;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import net.minecraft.block.Block;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTBase;
-import net.minecraft.nbt.NBTBase.NBTPrimitive;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
@@ -18,9 +18,10 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.common.util.Constants;
 import net.minecraftforge.oredict.OreDictionary;
 
+import com.google.common.collect.MapMaker;
+
 import betterquesting.api.questing.IQuest;
 import betterquesting.api.utils.ItemComparison;
-import betterquesting.api.utils.NBTConverter;
 import betterquesting.api2.client.gui.misc.IGuiRect;
 import betterquesting.api2.client.gui.panels.IGuiPanel;
 import betterquesting.api2.utils.ParticipantInfo;
@@ -34,11 +35,21 @@ import cpw.mods.fml.relauncher.SideOnly;
 
 public class TaskBlockBreak extends TaskProgressableBase<int[]> {
 
+    private static final Set<TaskBlockBreak> INSTANCES = Collections.newSetFromMap(
+        new MapMaker().weakKeys()
+            .<TaskBlockBreak, Boolean>makeMap());
+
     // region Properties
     public final List<NbtBlockType> blockTypes = new ArrayList<>();
 
     public TaskBlockBreak() {
         blockTypes.add(new NbtBlockType());
+        INSTANCES.add(this);
+    }
+
+    public static boolean hasInstances() {
+        return !INSTANCES.isEmpty() && INSTANCES.iterator()
+            .hasNext();
     }
 
     @Override
@@ -114,16 +125,6 @@ public class TaskBlockBreak extends TaskProgressableBase<int[]> {
     @SuppressWarnings("DuplicatedCode")
     @Override
     public int[] readUserProgressFromNBT(NBTTagCompound nbt) {
-        // region Legacy
-        if (nbt.hasKey("data", Constants.NBT.TAG_LIST)) {
-            int[] data = new int[blockTypes.size()];
-            List<NBTBase> dNbt = NBTConverter.getTagList(nbt.getTagList("data", Constants.NBT.TAG_INT));
-            for (int i = 0; i < data.length && i < dNbt.size(); i++) {
-                data[i] = ((NBTPrimitive) dNbt.get(i)).func_150287_d();
-            }
-            return data;
-        }
-        // endregion Legacy
         final int[] data = nbt.getIntArray("data");
         final int[] progress = new int[blockTypes.size()];
         System.arraycopy(data, 0, progress, 0, Math.min(data.length, progress.length));
