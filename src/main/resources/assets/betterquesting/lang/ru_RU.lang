@@ -1,4 +1,5 @@
 betterquesting.title.quest_lines=Цепочки квестов
+betterquesting.discord.progress=Квесты (%d из %d)
 betterquesting.title.completion=Выполнено: %d/%d (%s%%)
 betterquesting.title.completion_total=Всего: %d/%d (%s%%)
 betterquesting.title.edit_line1=Изменить цепочки квестов
