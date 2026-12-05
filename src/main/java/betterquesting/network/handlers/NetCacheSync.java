@@ -10,6 +10,7 @@ import net.minecraft.util.ResourceLocation;
 
 import betterquesting.api.network.QuestingPacket;
 import betterquesting.api2.cache.QuestCache;
+import betterquesting.client.DiscordQuestProgress;
 import betterquesting.core.BetterQuesting;
 import betterquesting.network.PacketSender;
 import betterquesting.network.PacketTypeRegistry;
@@ -41,5 +42,6 @@ public class NetCacheSync {
         EntityPlayer player = Minecraft.getMinecraft().thePlayer;
         QuestCache qc = (QuestCache) player.getExtendedProperties(QuestCache.LOC_QUEST_CACHE.toString());
         if (qc != null) qc.loadNBTData(message.getCompoundTag("data"));
+        DiscordQuestProgress.markSynced();
     }
 }
