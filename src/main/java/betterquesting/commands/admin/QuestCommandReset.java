@@ -15,7 +15,6 @@ import betterquesting.api.properties.NativeProps;
 import betterquesting.api.questing.IQuest;
 import betterquesting.api.utils.UuidConverter;
 import betterquesting.commands.QuestCommandBase;
-import betterquesting.handlers.SaveLoadHandler;
 import betterquesting.network.handlers.NetQuestSync;
 import betterquesting.questing.QuestDatabase;
 import betterquesting.storage.NameCache;
@@ -72,6 +71,8 @@ public class QuestCommandReset extends QuestCommandBase {
             }
         }
 
+        requirePlayerProgress(uuid);
+
         String pName = uuid == null ? "NULL" : NameCache.INSTANCE.getName(uuid);
         EntityPlayerMP player = null;
         if (uuid != null) {
@@ -94,8 +95,6 @@ public class QuestCommandReset extends QuestCommandBase {
                 }
             }
 
-            SaveLoadHandler.INSTANCE.markDirty();
-
             if (uuid != null) {
                 sender.addChatMessage(new ChatComponentTranslation("betterquesting.cmd.reset.player_all", pName));
                 if (player != null) {
@@ -112,7 +111,6 @@ public class QuestCommandReset extends QuestCommandBase {
 
                 if (uuid != null) {
                     quest.resetUser(uuid, true); // Clear progress and state
-                    SaveLoadHandler.INSTANCE.markDirty();
                     sender.addChatMessage(
                         new ChatComponentTranslation(
                             "betterquesting.cmd.reset.player_single",
@@ -123,7 +121,6 @@ public class QuestCommandReset extends QuestCommandBase {
                     }
                 } else {
                     quest.resetUser(null, true);
-                    SaveLoadHandler.INSTANCE.markDirty();
                     sender.addChatMessage(
                         new ChatComponentTranslation(
                             "betterquesting.cmd.reset.all_single",

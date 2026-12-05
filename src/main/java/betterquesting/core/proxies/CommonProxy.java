@@ -62,6 +62,7 @@ public class CommonProxy {
         } else if (SaveLoadHandler.INSTANCE.hasUpdate()) {
             loadDefaultQuestDatabase(server, manager, "Could not update the default quest database");
         }
+        SaveLoadHandler.INSTANCE.ensureGlobalProgressLoaded();
         this.taskScheduler = new ServerTaskScheduler(Thread.currentThread());
         FMLCommonHandler.instance()
             .bus()
@@ -71,13 +72,13 @@ public class CommonProxy {
     private void loadDefaultQuestDatabase(MinecraftServer server, ServerCommandManager manager, String errorMessage) {
         try {
             manager.executeCommand(server, "/bq_admin default load");
-            SaveLoadHandler.INSTANCE.resetUpdate();
         } catch (Exception e) {
             BetterQuesting.logger.error(errorMessage, e);
         }
     }
 
     public void serverStopped(FMLServerStoppedEvent event) {
+        SaveLoadHandler.INSTANCE.saveGlobalQuestIndex();
         SaveLoadHandler.INSTANCE.unloadDatabases();
         if (this.taskScheduler != null) {
             FMLCommonHandler.instance()
