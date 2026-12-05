@@ -1,5 +1,6 @@
 package bq_standard.rewards;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -11,6 +12,7 @@ import net.minecraft.util.ResourceLocation;
 
 import betterquesting.api.api.ApiReference;
 import betterquesting.api.api.QuestingAPI;
+import betterquesting.api.properties.NativeProps;
 import betterquesting.api.questing.IQuest;
 import betterquesting.api.questing.rewards.AbstractReward;
 import betterquesting.api.questing.rewards.IReward;
@@ -22,6 +24,7 @@ import betterquesting.api2.client.gui.panels.IGuiPanel;
 import betterquesting.handlers.EventHandler;
 import betterquesting.handlers.SaveLoadHandler;
 import betterquesting.questing.QuestDatabase;
+import betterquesting.questing.party.PartyManager;
 import bq_standard.client.gui.rewards.PanelRewardQuestCompletion;
 import bq_standard.rewards.factory.FactoryRewardQuestCompletion;
 
@@ -63,22 +66,38 @@ public class RewardQuestCompletion extends AbstractReward implements IReward {
             return;
         }
 
-        QuestCache qc = (QuestCache) player.getExtendedProperties(QuestCache.LOC_QUEST_CACHE.toString());
-        if (qc == null) {
-            return;
-        }
-
         UUID questId = QuestDatabase.INSTANCE.lookupKey(targetQuest);
         if (questId == null) {
             return;
         }
 
-        UUID uuid = QuestingAPI.getQuestingUUID(player);
-        if (!targetQuest.isComplete(uuid)) {
-            targetQuest.setComplete(uuid, System.currentTimeMillis());
-            qc.markQuestDirty(questId);
-            qc.updateCache(player);
-            if (!isSilent) EventHandler.postPresetNotice(targetQuest, player, 2);
+        UUID playerId = QuestingAPI.getQuestingUUID(player);
+        boolean isGlobal = targetQuest.getProperty(NativeProps.GLOBAL);
+        if (isGlobal && targetQuest.isComplete(playerId)) {
+            return;
+        }
+
+        List<UUID> claimants = PartyManager.INSTANCE.getRewardClaimants(player);
+        long timestamp = System.currentTimeMillis();
+        boolean notifiedGlobal = false;
+
+        for (UUID uuid : claimants) {
+            if (!isGlobal && targetQuest.isComplete(uuid)) {
+                continue;
+            }
+            targetQuest.setComplete(uuid, timestamp);
+            EntityPlayer member = uuid.equals(playerId) ? player : QuestingAPI.getPlayer(uuid);
+            if (member != null) {
+                QuestCache qc = (QuestCache) member.getExtendedProperties(QuestCache.LOC_QUEST_CACHE.toString());
+                if (qc != null) {
+                    qc.markQuestDirty(questId);
+                    qc.updateCache(member);
+                }
+                if (!isSilent && (!isGlobal || !notifiedGlobal)) {
+                    EventHandler.postPresetNotice(targetQuest, member, 2);
+                    notifiedGlobal = true;
+                }
+            }
         }
     }
 
