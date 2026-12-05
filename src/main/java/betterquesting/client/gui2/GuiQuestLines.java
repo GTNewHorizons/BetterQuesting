@@ -19,6 +19,7 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.EnumChatFormatting;
+import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.common.config.Property;
 
 import org.apache.commons.lang3.tuple.Pair;
@@ -69,6 +70,7 @@ import betterquesting.api2.client.gui.resources.colors.GuiColorPulse;
 import betterquesting.api2.client.gui.resources.colors.GuiColorStatic;
 import betterquesting.api2.client.gui.resources.textures.GuiTextureColored;
 import betterquesting.api2.client.gui.resources.textures.OreDictTexture;
+import betterquesting.api2.client.gui.resources.textures.SimpleTexture;
 import betterquesting.api2.client.gui.themes.presets.PresetColor;
 import betterquesting.api2.client.gui.themes.presets.PresetIcon;
 import betterquesting.api2.client.gui.themes.presets.PresetTexture;
@@ -244,6 +246,13 @@ public class GuiQuestLines extends GuiScreenCanvas implements IPEventListener, I
         btnNotif
             .setTooltip(Collections.singletonList(QuestTranslation.translate("betterquesting.notification.settings")));
         cvBackground.addPanel(btnNotif);
+
+        cvBackground.addPanel(
+            new PanelButton(new GuiTransform(GuiAlign.TOP_LEFT, 8, 8, 32, 16, 0), -1, "").setIcon(
+                new SimpleTexture(new ResourceLocation("textures/gui/widgets.png"), new GuiRectangle(0, 106, 20, 20))
+                    .maintainAspect(true))
+                .setTooltip(Collections.singletonList(QuestTranslation.translate("betterquesting.gui.language")))
+                .setClickAction(button -> mc.displayGuiScreen(new GuiQuestLanguage(this))));
 
         txTitle = new PanelTextBox(
             new GuiTransform(new Vector4f(0F, 0F, 0.5F, 0F), new GuiPadding(60, 12, 0, -24), 0),
