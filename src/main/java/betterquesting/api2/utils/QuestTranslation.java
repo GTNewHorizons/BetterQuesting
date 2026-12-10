@@ -1,5 +1,6 @@
 package betterquesting.api2.utils;
 
+import java.util.IllegalFormatException;
 import java.util.Map;
 import java.util.UUID;
 
@@ -21,6 +22,11 @@ public class QuestTranslation {
     private static final String QUEST_LINE_DESCRIPTION_KEY = "betterquesting.questline.%s.desc";
 
     public static String translate(String text, Object... args) {
+        Map<String, String> overrides = QuestLanguage.INSTANCE.getOverrides();
+        if (overrides != null) {
+            String translated = formatOverride(overrides.get(text), args);
+            if (translated != null) return translated;
+        }
         String out = I18n.format(text, args);
         if (out.startsWith("Format error: ")) {
             return text; // TODO: Find a more reliable way of detecting translation failure
@@ -89,6 +95,11 @@ public class QuestTranslation {
      * If no translation exists, then {@code property} is fetched from {@code container}.
      */
     private static String translateProperty(String key, IPropertyContainer container, IPropertyType<String> property) {
+        Map<String, String> overrides = QuestLanguage.INSTANCE.getOverrides();
+        if (overrides != null) {
+            String translated = formatOverride(overrides.get(key));
+            return translated != null ? translated : container.getProperty(property);
+        }
         if (StatCollector.canTranslate(key)) {
             // Need to use formatted translation, to properly handle "%%" and "%n".
             return StatCollector.translateToLocalFormatted(key);
@@ -98,9 +109,19 @@ public class QuestTranslation {
     }
 
     private static String getKeyOrProperty(String key, IPropertyContainer container, IPropertyType<String> property) {
-        if (StatCollector.canTranslate(key)) {
+        Map<String, String> overrides = QuestLanguage.INSTANCE.getOverrides();
+        if (overrides != null ? overrides.containsKey(key) : StatCollector.canTranslate(key)) {
             return key;
         }
         return container.getProperty(property);
+    }
+
+    private static String formatOverride(String translation, Object... args) {
+        if (translation == null) return null;
+        try {
+            return String.format(translation, args);
+        } catch (IllegalFormatException ignored) {
+            return null;
+        }
     }
 }

@@ -12,6 +12,7 @@ import betterquesting.api.placeholders.EntityPlaceholder;
 import betterquesting.api2.client.gui.SceneController;
 import betterquesting.api2.client.gui.events.PEventBroadcaster;
 import betterquesting.api2.client.gui.panels.content.ResourceNameTextProcessor;
+import betterquesting.api2.utils.QuestLanguage;
 import betterquesting.client.BQ_Keybindings;
 import betterquesting.client.QuestNotification;
 import betterquesting.client.renderer.EntityPlaceholderRenderer;
@@ -74,6 +75,9 @@ public class ClientProxy extends CommonProxy {
         } catch (Exception e) {
             BetterQuesting.logger.error("Unable to install questing resource loaders", e);
         }
+
+        ((SimpleReloadableResourceManager) Minecraft.getMinecraft()
+            .getResourceManager()).registerReloadListener(QuestLanguage.INSTANCE);
 
         ToolboxRegistry.INSTANCE
             .registerToolTab(new ResourceLocation(BetterQuesting.MODID, "main"), ToolboxTabMain.INSTANCE);

@@ -1,4 +1,6 @@
 betterquesting.title.quest_lines=Цепочки квестов
+betterquesting.gui.language=Язык
+betterquesting.gui.language.minecraft=Как в Minecraft
 betterquesting.title.completion=Выполнено: %d/%d (%s%%)
 betterquesting.title.completion_total=Всего: %d/%d (%s%%)
 betterquesting.title.edit_line1=Изменить цепочки квестов

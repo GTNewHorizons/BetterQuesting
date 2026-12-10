@@ -68,7 +68,7 @@ public class GuiQuestSearch extends GuiScreenCanvas {
             new GuiTransform(GuiAlign.TOP_EDGE, new GuiPadding(0, 16, 8, -32), 0),
             "",
             FieldFilterString.INSTANCE);
-        searchBox.setWatermark("Search...");
+        searchBox.setWatermark(QuestTranslation.translate("betterquesting.gui.search"));
         searchBox.lockFocus(true);
         searchBox.enableClearingOnRightClick(true);
         cvInner.addPanel(searchBox);
