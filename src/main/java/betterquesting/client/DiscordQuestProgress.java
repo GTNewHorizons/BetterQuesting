@@ -1,24 +1,18 @@
 package betterquesting.client;
 
-import java.util.UUID;
-
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.NetHandlerPlayClient;
 
 import com.gitlab.cdagaming.craftpresence.CraftPresence;
 
-import betterquesting.api.api.QuestingAPI;
-import betterquesting.api.enums.EnumQuestVisibility;
-import betterquesting.api.properties.NativeProps;
-import betterquesting.api.questing.IQuest;
 import betterquesting.api2.utils.QuestTranslation;
-import betterquesting.questing.QuestDatabase;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
 public class DiscordQuestProgress {
 
+    private static final int REFRESH_INTERVAL_TICKS = 10 * 20;
     private static NetHandlerPlayClient syncedConnection;
 
     private volatile String progress = "";
@@ -57,18 +51,9 @@ public class DiscordQuestProgress {
         }
 
         if (refreshDelay-- > 0) return;
-        refreshDelay = 19;
-        UUID playerId = QuestingAPI.getQuestingUUID(mc.thePlayer);
-        int completed = 0;
-        int total = 0;
-        for (IQuest quest : QuestDatabase.INSTANCE.values()) {
-            if (quest == null) continue;
-            EnumQuestVisibility visibility = quest.getProperty(NativeProps.VISIBILITY);
-            if (visibility == EnumQuestVisibility.HIDDEN || visibility == EnumQuestVisibility.SECRET
-                || !quest.getProperty(NativeProps.COUNT_AS_QUEST)) continue;
-            total++;
-            if (quest.isComplete(playerId)) completed++;
-        }
-        progress = total == 0 ? "" : QuestTranslation.translate("betterquesting.discord.progress", completed, total);
+        refreshDelay = REFRESH_INTERVAL_TICKS - 1;
+        QuestBookProgress counts = QuestBookProgress.forPlayer(mc.thePlayer);
+        progress = counts.total() == 0 ? ""
+            : QuestTranslation.translate("betterquesting.discord.progress", counts.completed(), counts.total());
     }
 }
