@@ -19,6 +19,7 @@ import betterquesting.api.questing.party.IParty;
 import betterquesting.api.storage.BQ_Settings;
 import betterquesting.api2.storage.DBEntry;
 import betterquesting.api2.utils.Tuple2;
+import betterquesting.client.DiscordQuestProgress;
 import betterquesting.client.QuestDatabaseCache;
 import betterquesting.core.BetterQuesting;
 import betterquesting.handlers.SaveLoadHandler;
@@ -131,6 +132,7 @@ public class NetBulkSync {
         // DON'T do this on LAN hosts
         if (message.getBoolean("reset") && !Minecraft.getMinecraft()
             .isIntegratedServerRunning()) {
+            DiscordQuestProgress.clearSync();
             SaveLoadHandler.INSTANCE.unloadDatabases();
         }
 
