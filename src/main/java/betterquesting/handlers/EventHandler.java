@@ -58,6 +58,7 @@ import betterquesting.api2.client.gui.themes.presets.PresetGUIs;
 import betterquesting.api2.storage.DBEntry;
 import betterquesting.client.BQ_Keybindings;
 import betterquesting.client.BookmarkHandler;
+import betterquesting.client.DiscordQuestProgress;
 import betterquesting.client.gui2.GuiHome;
 import betterquesting.client.gui2.GuiQuestLines;
 import betterquesting.client.themes.ThemeRegistry;
@@ -536,6 +537,9 @@ public class EventHandler {
     @SubscribeEvent
     @SideOnly(Side.CLIENT)
     public void onDataUpdated(DatabaseEvent.Update event) {
+        switch (event.getType()) {
+            case QUEST, CHAPTER, NAMES, ALL -> DiscordQuestProgress.scheduleRefresh();
+        }
         // TODO: Change this to a proper panel event. Also explain WHAT updated
         final GuiScreen screen = Minecraft.getMinecraft().currentScreen;
         if (screen instanceof INeedsRefresh) Minecraft.getMinecraft()
