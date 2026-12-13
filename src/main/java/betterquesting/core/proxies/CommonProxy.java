@@ -58,9 +58,9 @@ public class CommonProxy {
 
         SaveLoadHandler.INSTANCE.loadDatabases(server);
         if (BQ_Settings.loadDefaultsOnStartup) {
-            loadDefaultQuestDatabase(server, manager, "Could not load the default quest database");
+            loadDefaultQuestDatabase(server, manager, "Loading default quest database");
         } else if (SaveLoadHandler.INSTANCE.hasUpdate()) {
-            loadDefaultQuestDatabase(server, manager, "Could not update the default quest database");
+            loadDefaultQuestDatabase(server, manager, "Modpack has been updated, loading default quest database");
         }
         SaveLoadHandler.INSTANCE.ensureGlobalProgressLoaded();
         this.taskScheduler = new ServerTaskScheduler(Thread.currentThread());
@@ -69,11 +69,14 @@ public class CommonProxy {
             .register(this.taskScheduler);
     }
 
-    private void loadDefaultQuestDatabase(MinecraftServer server, ServerCommandManager manager, String errorMessage) {
+    private void loadDefaultQuestDatabase(MinecraftServer server, ServerCommandManager manager, String message) {
         try {
+            BetterQuesting.logger.info(message);
+            final long l = System.currentTimeMillis();
             manager.executeCommand(server, "/bq_admin default load");
+            BetterQuesting.logger.info("Loading quest data base took {}ms", System.currentTimeMillis() - l);
         } catch (Exception e) {
-            BetterQuesting.logger.error(errorMessage, e);
+            BetterQuesting.logger.error("Could not load the default quest database", e);
         }
     }
 
