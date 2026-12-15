@@ -6,11 +6,9 @@ import static betterquesting.api.storage.BQ_Settings.forceMonochromeText;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import net.minecraft.client.Minecraft;
@@ -76,6 +74,7 @@ import betterquesting.api2.storage.DBEntry;
 import betterquesting.api2.utils.QuestTranslation;
 import betterquesting.api2.utils.Tuple2;
 import betterquesting.client.BookmarkHandler;
+import betterquesting.client.QuestBookProgress;
 import betterquesting.client.gui2.editors.GuiQuestLinesEditor;
 import betterquesting.client.gui2.editors.designer.GuiDesigner;
 import betterquesting.core.BetterQuesting;
@@ -135,8 +134,6 @@ public class GuiQuestLines extends GuiScreenCanvas implements IPEventListener, I
     private static boolean viewMode;
     private int questsCompleted = 0;
     private int totalQuests = 0;
-    private int globalQuestsCompleted = 0;
-    private int globalTotalQuests = 0;
 
     private GuiQuestSearch searchGui;
     private GuiBookmarks bookmarksGui;
@@ -948,30 +945,11 @@ public class GuiQuestLines extends GuiScreenCanvas implements IPEventListener, I
 
         for (Map.Entry<UUID, IQuestLine> entry : lineList) {
             IQuestLine ql = entry.getValue();
-            EnumQuestVisibility vis = ql.getProperty(NativeProps.VISIBILITY);
-            if (!canEdit && vis == EnumQuestVisibility.HIDDEN) {
-                continue;
-            }
+            if (!QuestBookProgress.includesChapter(ql, playerID, canEdit)) continue;
 
-            boolean show = false;
-            boolean unlocked = false;
-            boolean complete = false;
+            boolean show = canEdit || BQ_Settings.viewMode;
             boolean allComplete = true;
             boolean pendingClaim = false;
-
-            if (canEdit) {
-                show = true;
-                unlocked = true;
-                complete = true;
-            }
-
-            if (BQ_Settings.viewMode) {
-                show = true;
-            }
-
-            if (BQ_Settings.viewModeAllQuestLine) {
-                unlocked = true;
-            }
 
             for (Map.Entry<UUID, IQuestLineEntry> qID : ql.entrySet()) {
                 IQuest q = QuestDatabase.INSTANCE.get(qID.getKey());
@@ -979,16 +957,8 @@ public class GuiQuestLines extends GuiScreenCanvas implements IPEventListener, I
 
                 if (allComplete && !isQuestCompletedForQuestline(playerID, q)) allComplete = false;
                 if (!pendingClaim && q.canClaimBasically(mc.thePlayer)) pendingClaim = true;
-                if (!unlocked && q.isUnlocked(playerID)) unlocked = true;
-                if (!complete && q.isComplete(playerID)) complete = true;
                 if (!show && QuestCache.isQuestShown(q, playerID, mc.thePlayer)) show = true;
-                if (unlocked && complete && show && pendingClaim && !allComplete) break;
-            }
-
-            if (vis == EnumQuestVisibility.COMPLETED && !complete) {
-                continue;
-            } else if (vis == EnumQuestVisibility.UNLOCKED && !unlocked) {
-                continue;
+                if (show && pendingClaim && !allComplete) break;
             }
 
             int val = pendingClaim ? 1 : 0;
@@ -1141,49 +1111,22 @@ public class GuiQuestLines extends GuiScreenCanvas implements IPEventListener, I
     private void computeGlobalCompletion() {
         UUID playerUUId = QuestingAPI.getQuestingUUID(mc.thePlayer);
 
-        globalQuestsCompleted = 0;
-        globalTotalQuests = 0;
-
-        Set<UUID> seen = new HashSet<>();
-
-        for (Tuple2<Map.Entry<UUID, IQuestLine>, Integer> visChapter : visChapters) {
-            IQuestLine line = visChapter.getFirst()
-                .getValue();
-            for (Map.Entry<UUID, IQuestLineEntry> entry : line.entrySet()) {
-                UUID questId = entry.getKey();
-                if (!seen.add(questId)) continue; // already counted in another visible line
-
-                IQuest quest = QuestingAPI.getAPI(ApiReference.QUEST_DB)
-                    .get(questId);
-                if (quest == null) {
-                    continue;
-                }
-
-                EnumQuestVisibility vis = quest.getProperty(NativeProps.VISIBILITY);
-                if (vis == EnumQuestVisibility.HIDDEN || vis == EnumQuestVisibility.SECRET) {
-                    continue;
-                }
-
-                if (!quest.getProperty(NativeProps.COUNT_AS_QUEST)) {
-                    continue; // excluded from completion count
-                }
-
-                globalTotalQuests++;
-                if (quest.isComplete(playerUUId) || !quest.isUnlockable(playerUUId)) {
-                    globalQuestsCompleted++;
-                }
-            }
+        QuestBookProgress progress = new QuestBookProgress(playerUUId);
+        for (Tuple2<Map.Entry<UUID, IQuestLine>, Integer> chapter : visChapters) {
+            progress.addChapter(
+                chapter.getFirst()
+                    .getValue());
         }
 
         if (txGlobalCompletion != null) {
-            String percent = globalTotalQuests > 0
-                ? String.format("%.2f", globalQuestsCompleted * 100.0 / globalTotalQuests)
+            String percent = progress.total() > 0
+                ? String.format("%.2f", progress.completed() * 100.0 / progress.total())
                 : "0.00";
             txGlobalCompletion.setText(
                 QuestTranslation.translate(
                     "betterquesting.title.completion_total",
-                    globalQuestsCompleted,
-                    globalTotalQuests,
+                    progress.completed(),
+                    progress.total(),
                     percent));
         }
     }
