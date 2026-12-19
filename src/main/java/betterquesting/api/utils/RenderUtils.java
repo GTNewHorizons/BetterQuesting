@@ -5,8 +5,10 @@ import java.nio.FloatBuffer;
 import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.Stack;
 
 import net.minecraft.client.Minecraft;
@@ -19,6 +21,7 @@ import net.minecraft.client.renderer.entity.RenderItem;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityList;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.MathHelper;
 
@@ -62,76 +65,123 @@ public class RenderUtils {
     public static void RenderItemStack(Minecraft mc, ItemStack stack, int x, int y, float z, String text, int color) {
         if (stack == null) return;
 
+        // Item renderers that throw (or are unbalanced) leave matrices on the stack, e.g. Forge's push in
+        // ForgeHooksClient.renderInventoryItem. Track the depth so we can always hand back a balanced stack.
+        final int baseDepth = GL11.glGetInteger(GL11.GL_MODELVIEW_STACK_DEPTH);
         GL11.glPushMatrix();
         float preZ = itemRender.zLevel;
 
-        float r = (float) (color >> 16 & 255) / 255.0F;
-        float g = (float) (color >> 8 & 255) / 255.0F;
-        float b = (float) (color & 255) / 255.0F;
-        GL11.glColor3f(r, g, b);
-        RenderHelper.enableGUIStandardItemLighting();
-        GL11.glEnable(GL12.GL_RESCALE_NORMAL);
-        GL11.glEnable(GL11.GL_DEPTH_TEST);
-
-        GL11.glTranslatef(0.0F, 0.0F, z);
-        itemRender.zLevel = -50F; // Counters internal Z depth change so that GL translation makes sense // NOTE:
-        // Slightly different depth in 1.7.10
-
-        FontRenderer font = stack.getItem()
-            .getFontRenderer(stack);
-        if (font == null) font = mc.fontRenderer;
-
         try {
-            itemRender.renderItemAndEffectIntoGUI(font, mc.getTextureManager(), stack, x, y);
-        } catch (Throwable e) {
-            BetterQuesting.logger.warn("Unabled to render item {}", stack, e);
-        }
+            float r = (float) (color >> 16 & 255) / 255.0F;
+            float g = (float) (color >> 8 & 255) / 255.0F;
+            float b = (float) (color & 255) / 255.0F;
+            GL11.glColor3f(r, g, b);
+            RenderHelper.enableGUIStandardItemLighting();
+            GL11.glEnable(GL12.GL_RESCALE_NORMAL);
+            GL11.glEnable(GL11.GL_DEPTH_TEST);
 
-        if (stack.stackSize != 1 || text != null) {
-            GL11.glPushMatrix();
+            GL11.glTranslatef(0.0F, 0.0F, z);
+            itemRender.zLevel = -50F; // Counters internal Z depth change so that GL translation makes sense // NOTE:
+            // Slightly different depth in 1.7.10
 
-            int w = getStringWidth(text, font);
-            float tx;
-            float ty;
-            float s = 1F;
-
-            if (w > 17) {
-                s = 17F / w;
-                tx = 0;
-                ty = 17 - font.FONT_HEIGHT * s;
-            } else {
-                tx = 17 - w;
-                ty = 18 - font.FONT_HEIGHT;
+            FontRenderer font = null;
+            try {
+                font = stack.getItem()
+                    .getFontRenderer(stack);
+                if (font == null) font = mc.fontRenderer;
+                itemRender.renderItemAndEffectIntoGUI(font, mc.getTextureManager(), stack, x, y);
+            } catch (Exception e) {
+                warnRenderFailure(stack, "Unable to render item", e);
+                itemRender.zLevel = -50F; // Vanilla skips its own zLevel reset when it throws
             }
 
-            GL11.glTranslatef(x + tx, y + ty, 0);
-            GL11.glScalef(s, s, 1F);
+            // Drop anything the item renderer left behind so the overlay is drawn in the right place
+            restoreModelViewDepth(baseDepth + 1, stack);
+            if (font == null) font = mc.fontRenderer;
 
-            GL11.glDisable(GL11.GL_LIGHTING);
+            try {
+                if (stack.stackSize != 1 || text != null) {
+                    GL11.glPushMatrix();
+
+                    int w = getStringWidth(text, font);
+                    float tx;
+                    float ty;
+                    float s = 1F;
+
+                    if (w > 17) {
+                        s = 17F / w;
+                        tx = 0;
+                        ty = 17 - font.FONT_HEIGHT * s;
+                    } else {
+                        tx = 17 - w;
+                        ty = 18 - font.FONT_HEIGHT;
+                    }
+
+                    GL11.glTranslatef(x + tx, y + ty, 0);
+                    GL11.glScalef(s, s, 1F);
+
+                    GL11.glDisable(GL11.GL_LIGHTING);
+                    GL11.glDisable(GL11.GL_DEPTH_TEST);
+                    GL11.glDisable(GL11.GL_BLEND);
+
+                    font.drawString(text, 0, 0, 16777215, true);
+
+                    GL11.glEnable(GL11.GL_LIGHTING);
+                    GL11.glEnable(GL11.GL_DEPTH_TEST);
+                    GL11.glEnable(GL11.GL_BLEND);
+
+                    GL11.glPopMatrix();
+                }
+
+                itemRender.renderItemOverlayIntoGUI(font, mc.getTextureManager(), stack, x, y, "");
+            } catch (Exception e) {
+                warnRenderFailure(stack, "Unable to render item overlay", e);
+            }
+        } finally {
             GL11.glDisable(GL11.GL_DEPTH_TEST);
-            GL11.glDisable(GL11.GL_BLEND);
+            RenderHelper.disableStandardItemLighting();
 
-            font.drawString(text, 0, 0, 16777215, true);
+            itemRender.zLevel = preZ; // Just in case
 
-            GL11.glEnable(GL11.GL_LIGHTING);
-            GL11.glEnable(GL11.GL_DEPTH_TEST);
-            GL11.glEnable(GL11.GL_BLEND);
-
+            restoreModelViewDepth(baseDepth + 1, stack);
             GL11.glPopMatrix();
         }
+    }
 
-        try {
-            itemRender.renderItemOverlayIntoGUI(font, mc.getTextureManager(), stack, x, y, "");
-        } catch (Throwable e) {
-            BetterQuesting.logger.warn("Unabled to render item {}", stack, e);
+    private static final Set<String> warnedItems = new HashSet<>();
+
+    private static void warnRenderFailure(ItemStack stack, String message, Throwable e) {
+        String item = describeItem(stack);
+        if (warnedItems.add(item + "|" + message)) {
+            BetterQuesting.logger.warn("{} {} (further errors for this item are suppressed)", message, item, e);
+        }
+    }
+
+    /**
+     * Pops or pads the modelview stack back to {@code depth}. Padding can't recover lost matrices, but it keeps
+     * the caller's later pops from underflowing.
+     */
+    private static void restoreModelViewDepth(int depth, ItemStack stack) {
+        int current = GL11.glGetInteger(GL11.GL_MODELVIEW_STACK_DEPTH);
+        if (current == depth) return;
+
+        if (warnedItems.add(describeItem(stack) + "|matrix")) {
+            BetterQuesting.logger.warn(
+                "Item {} left the modelview stack at depth {} instead of {}, restoring it (further warnings for this item are suppressed)",
+                describeItem(stack),
+                current,
+                depth);
         }
 
-        GL11.glDisable(GL11.GL_DEPTH_TEST);
-        RenderHelper.disableStandardItemLighting();
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        for (; current > depth; current--) GL11.glPopMatrix();
+        for (; current < depth; current++) GL11.glPushMatrix();
+    }
 
-        itemRender.zLevel = preZ; // Just in case
-
-        GL11.glPopMatrix();
+    private static String describeItem(ItemStack stack) {
+        Item item = stack.getItem();
+        String name = item == null ? null : Item.itemRegistry.getNameForObject(item);
+        return (name != null ? name : String.valueOf(item)) + ":" + stack.getItemDamage();
     }
 
     public static void RenderEntity(int posX, int posY, int scale, float rotation, float pitch, Entity entity) {
