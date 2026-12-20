@@ -218,7 +218,7 @@ public class QuestRecipeHandler extends TemplateRecipeHandler {
 
     @Override
     public String getRecipeName() {
-        return BetterQuesting.NAME;
+        return QuestTranslation.translate("bq_standard.nei.title");
     }
 
     private static Map<UUID, IQuest> getVisibleQuests() {
@@ -398,7 +398,7 @@ public class QuestRecipeHandler extends TemplateRecipeHandler {
 
             // Add Pattern Placeholder to every quest. (NEI Only)
             ItemStack pattern = new ItemStack(BetterQuesting.patternPlaceholder);
-            pattern.setStackDisplayName(questName);
+            pattern.setStackDisplayName(QuestTranslation.translate("bq_standard.nei.quest_placeholder", questName));
             pattern.getTagCompound()
                 .setString(NBT_QUEST_ID, questID.toString());
             result = new PositionedStack(pattern, xOffset, yOffset, false);

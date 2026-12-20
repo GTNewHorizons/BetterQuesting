@@ -4,9 +4,9 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import betterquesting.api.utils.RenderUtils;
 import betterquesting.api2.client.gui.controls.PanelTextField;
 import betterquesting.api2.client.gui.panels.content.FormattingTag;
+import betterquesting.api2.utils.TextFormattingUtils;
 
 public class TextEditorSyntaxHighlighter implements Function<String, PanelTextField.TextDisplayText> {
 
@@ -15,6 +15,10 @@ public class TextEditorSyntaxHighlighter implements Function<String, PanelTextFi
     private static final Pattern TAG_CANDIDATE = Pattern.compile("\\[[^\\]\\r\\n]*]");
     private static final Pattern IMAGE_OPENING_TAG = Pattern.compile("\\[img height=[1-9]\\d*]");
     private static final String IMAGE_CLOSING_TAG = "[/img]";
+    private static final Pattern ITEM_OPENING_TAG = Pattern.compile("\\[item(?: meta=\\d+)?]");
+    private static final String ITEM_CLOSING_TAG = "[/item]";
+    private static final String FLUID_OPENING_TAG = "[fluid]";
+    private static final String FLUID_CLOSING_TAG = "[/fluid]";
 
     @Override
     public PanelTextField.TextDisplayText apply(String text) {
@@ -56,7 +60,12 @@ public class TextEditorSyntaxHighlighter implements Function<String, PanelTextFi
                 .isPresent()
             || IMAGE_OPENING_TAG.matcher(tag)
                 .matches()
-            || IMAGE_CLOSING_TAG.equals(tag);
+            || IMAGE_CLOSING_TAG.equals(tag)
+            || ITEM_OPENING_TAG.matcher(tag)
+                .matches()
+            || ITEM_CLOSING_TAG.equals(tag)
+            || FLUID_OPENING_TAG.equals(tag)
+            || FLUID_CLOSING_TAG.equals(tag);
     }
 
     private static String appendSource(String text, int start, int end, StringBuilder renderedText,
@@ -73,7 +82,7 @@ public class TextEditorSyntaxHighlighter implements Function<String, PanelTextFi
                     formatting,
                     renderedText,
                     sourceToDisplay);
-                activeFormatting = RenderUtils.getFormatFromString(activeFormatting + formatting);
+                activeFormatting = TextFormattingUtils.getFormatFromString(activeFormatting + formatting);
                 index += sourceFormattingLength;
                 continue;
             }
@@ -81,7 +90,7 @@ public class TextEditorSyntaxHighlighter implements Function<String, PanelTextFi
             int sectionFormattingLength = getSectionFormattingLength(text, index, end);
             if (sectionFormattingLength > 0) {
                 appendRaw(text, index, index + sectionFormattingLength, renderedText, sourceToDisplay);
-                activeFormatting = RenderUtils
+                activeFormatting = TextFormattingUtils
                     .getFormatFromString(activeFormatting + text.substring(index, index + sectionFormattingLength));
                 index += sectionFormattingLength;
                 continue;
@@ -133,7 +142,7 @@ public class TextEditorSyntaxHighlighter implements Function<String, PanelTextFi
             return 0;
         }
         if (Character.toLowerCase(text.charAt(index + 1)) == 'x' && index + 14 <= end
-            && RenderUtils.isValidSectionX(text, index)) {
+            && TextFormattingUtils.isValidSectionX(text, index)) {
             return 14;
         }
         return 2;

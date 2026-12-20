@@ -17,7 +17,6 @@ import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.common.config.Configuration;
 
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.io.IOUtils;
@@ -189,7 +188,7 @@ public class ThemeRegistry implements IThemeRegistry {
         BQ_Settings.curTheme = id == null ? "" : id.toString();
 
         if (ConfigHandler.config != null) {
-            ConfigHandler.config.get(Configuration.CATEGORY_GENERAL, "Theme", "")
+            ConfigHandler.config.get(ConfigHandler.CATEGORY_GENERAL, "Theme", "")
                 .set(BQ_Settings.curTheme);
             ConfigHandler.config.save();
         } else {
@@ -254,9 +253,7 @@ public class ThemeRegistry implements IThemeRegistry {
                         JsonObject jThm = je.getAsJsonObject();
 
                         if (jThm.has("themeType")) {
-                            BetterQuesting.logger.warn("Deprecated legacy theme entry " + i + " in " + domain);
-                            BetterQuesting.logger.warn("Please convert this to the new format");
-                            loadLegacy(jThm, domain);
+                            BetterQuesting.logger.warn("Ignoring obsolete theme entry {} in {}", i, domain);
                             continue;
                         }
 
@@ -383,21 +380,6 @@ public class ThemeRegistry implements IThemeRegistry {
                 }
             }
         }
-    }
-
-    @Deprecated
-    private void loadLegacy(JsonObject json, String domain) {
-        IGuiTheme theme = LegacyThemeLoader.INSTANCE.loadTheme(json, domain);
-
-        if (theme == null) {
-            BetterQuesting.logger.error("Failed to load legacy theme from " + domain);
-            return;
-        } else if (themes.containsKey(theme.getID())) {
-            BetterQuesting.logger.error("Unable to register legacy resource theme with duplicate ID: " + theme.getID());
-        }
-
-        themes.put(theme.getID(), theme);
-        loadedThemes.add(theme.getID());
     }
 
     @Override

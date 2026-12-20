@@ -11,7 +11,9 @@ import net.minecraftforge.common.MinecraftForge;
 import betterquesting.api.placeholders.EntityPlaceholder;
 import betterquesting.api2.client.gui.SceneController;
 import betterquesting.api2.client.gui.events.PEventBroadcaster;
+import betterquesting.api2.client.gui.panels.content.ResourceNameTextProcessor;
 import betterquesting.client.BQ_Keybindings;
+import betterquesting.client.DiscordQuestProgress;
 import betterquesting.client.QuestNotification;
 import betterquesting.client.renderer.EntityPlaceholderRenderer;
 import betterquesting.client.themes.ThemeRegistry;
@@ -23,6 +25,7 @@ import betterquesting.core.ExpansionLoader;
 import betterquesting.misc.QuestResourcesFile;
 import betterquesting.misc.QuestResourcesFolder;
 import cpw.mods.fml.client.registry.RenderingRegistry;
+import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.ObfuscationReflectionHelper;
 
@@ -49,12 +52,19 @@ public class ClientProxy extends CommonProxy {
          * }
          */
 
+        ResourceNameTextProcessor.register();
+
         MinecraftForge.EVENT_BUS.register(PEventBroadcaster.INSTANCE);
         MinecraftForge.EVENT_BUS.register(new SceneController());
 
         ExpansionLoader.INSTANCE.initClientAPIs();
 
         MinecraftForge.EVENT_BUS.register(new QuestNotification());
+        if (Loader.isModLoaded("craftpresence")) {
+            FMLCommonHandler.instance()
+                .bus()
+                .register(new DiscordQuestProgress());
+        }
         BQ_Keybindings.RegisterKeys();
 
         try {

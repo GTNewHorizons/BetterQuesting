@@ -11,6 +11,7 @@ import org.apache.logging.log4j.Level;
 import betterquesting.api.api.QuestingAPI;
 import betterquesting.api.network.QuestingPacket;
 import betterquesting.api2.utils.Tuple2;
+import betterquesting.client.DiscordQuestProgress;
 import betterquesting.core.BetterQuesting;
 import betterquesting.handlers.SaveLoadHandler;
 import betterquesting.network.PacketSender;
@@ -54,6 +55,7 @@ public class NetSettingSync {
     @SideOnly(Side.CLIENT)
     private static void onClient(NBTTagCompound payload) {
         QuestSettings.INSTANCE.readFromNBT(payload.getCompoundTag(TAG_SETTINGS));
+        DiscordQuestProgress.scheduleRefresh();
     }
 
     private static void onServer(Tuple2<NBTTagCompound, EntityPlayerMP> message) {

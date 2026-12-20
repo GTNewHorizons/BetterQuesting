@@ -1,6 +1,5 @@
 package betterquesting.client.gui2;
 
-import java.io.File;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.concurrent.Executors;
@@ -9,7 +8,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.common.config.Configuration;
 
 import org.lwjgl.util.vector.Vector4f;
 
@@ -70,7 +68,7 @@ public class GuiHome extends GuiScreenCanvas implements IPEventListener {
         GuiHome.bookmark = this;
         // If we come to home gui - we set skip home to false
         if (BQ_Settings.skipHome) {
-            ConfigHandler.config.get(Configuration.CATEGORY_GENERAL, "Skip home", false)
+            ConfigHandler.config.get(ConfigHandler.CATEGORY_GENERAL, "Skip home", false)
                 .set(false);
             ConfigHandler.config.save();
             BQ_Settings.skipHome = false;
@@ -218,26 +216,12 @@ public class GuiHome extends GuiScreenCanvas implements IPEventListener {
                     }));
         } else if (btn.getButtonID() == 5) // Update me
         {
-            final File qDir = new File(BQ_Settings.defaultDir, "DefaultQuests");
-            final File qFile = new File(BQ_Settings.defaultDir, "DefaultQuests.json");
-
-            if (qDir.exists()) {
-                BetterQuesting.proxy.scheduleServerTask(Executors.callable(() -> {
-                    QuestCommandDefaults.load(null, null, qDir, false);
+            BetterQuesting.proxy.scheduleServerTask(Executors.callable(() -> {
+                if (QuestCommandDefaults.loadDefaults(null, false)) {
                     SaveLoadHandler.INSTANCE.resetUpdate();
-                }), true);
-
-                // this.initGui(); // Reset the whole thing
-                doClose();
-            } else if (qFile.exists()) {
-                BetterQuesting.proxy.scheduleServerTask(Executors.callable(() -> {
-                    QuestCommandDefaults.loadLegacy(null, null, qDir, false);
-                    SaveLoadHandler.INSTANCE.resetUpdate();
-                }), true);
-
-                // this.initGui(); // Reset the whole thing
-                doClose();
-            }
+                }
+            }), true);
+            doClose();
         } else if (btn.getButtonID() == 420) // Notification Settings
         {
             mc.displayGuiScreen(new GuiNotificationSettings(this));

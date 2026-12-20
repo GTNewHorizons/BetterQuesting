@@ -1,4 +1,11 @@
 // Add any additional repositories for your dependencies here
 
 repositories {
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content {
+            includeModule 'maven.modrinth', 'craftpresence'
+            includeModule 'maven.modrinth', 'unilib'
+        }
+    }
 }
