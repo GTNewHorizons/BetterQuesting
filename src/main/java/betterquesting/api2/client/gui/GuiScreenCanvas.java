@@ -101,6 +101,16 @@ public class GuiScreenCanvas extends GuiScreen implements IScene {
         return this.guiPanels;
     }
 
+    public GuiScreen getPreviousScreen() {
+        if (this.previousScreen != null) {
+            return this.previousScreen;
+        }
+        if (this.parent instanceof GuiScreenCanvas) {
+            return ((GuiScreenCanvas) this.parent).getPreviousScreen();
+        }
+        return null;
+    }
+
     public void setPreviousScreen(GuiScreen previousScreen) {
         this.previousScreen = previousScreen;
         if (this.parent instanceof GuiScreenCanvas) {
@@ -505,9 +515,13 @@ public class GuiScreenCanvas extends GuiScreen implements IScene {
      * GUI will be displayed. If it's also absent, in-game screen will be focused on.
      */
     public void displayParent() {
-        GuiScreen toDisplay = this.parent != null ? this.parent : this.previousScreen;
+        GuiScreen toDisplay = this.parent != null ? this.parent : getPreviousScreen();
+        if (this.parent == null) {
+            setPreviousScreen(null);
+        } else {
+            this.previousScreen = null;
+        }
         this.mc.displayGuiScreen(toDisplay);
-        previousScreen = null;
         if (this.mc.currentScreen == null) {
             this.mc.setIngameFocus();
         }
@@ -523,8 +537,9 @@ public class GuiScreenCanvas extends GuiScreen implements IScene {
      * Closes GUI without confirmation. Shows previously shown GUI if it exists.
      */
     public void doClose() {
-        this.mc.displayGuiScreen(previousScreen);
-        previousScreen = null;
+        GuiScreen toDisplay = getPreviousScreen();
+        setPreviousScreen(null);
+        this.mc.displayGuiScreen(toDisplay);
         if (this.mc.currentScreen == null) {
             this.mc.setIngameFocus();
         }
