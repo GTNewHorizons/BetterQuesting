@@ -153,8 +153,7 @@ public class NetPartyAction {
                 party,
                 payload.getString(TAG_INVITE_USERNAME),
                 senderPermission);
-            default -> BetterQuesting.logger
-                .log(Level.ERROR, "Invalid party action '{}'. Full payload:\n{}", action, payload);
+            default -> BetterQuesting.logger.log(Level.ERROR, "Invalid party action '{}'", action);
         }
     }
 

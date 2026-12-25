@@ -173,9 +173,6 @@ public class GuiSubmitStation extends GuiContainerCanvas implements INeedsRefres
                     .getValue();
                 tile.setupTask(QuestingAPI.getQuestingUUID(mc.thePlayer), quest, task);
                 NetStationEdit.setupStation(
-                    tile.xCoord,
-                    tile.yCoord,
-                    tile.zCoord,
                     QuestDatabase.INSTANCE.lookupKey(quest),
                     quest.getTasks()
                         .getID(task));
@@ -190,7 +187,7 @@ public class GuiSubmitStation extends GuiContainerCanvas implements INeedsRefres
             @Override
             public void onButtonClick() {
                 tile.reset();
-                NetStationEdit.resetStation(tile.xCoord, tile.yCoord, tile.zCoord);
+                NetStationEdit.resetStation();
                 refreshTaskPanel();
             }
         };

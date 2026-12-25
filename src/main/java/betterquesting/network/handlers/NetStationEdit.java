@@ -4,7 +4,6 @@ import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ResourceLocation;
 
 import org.apache.logging.log4j.MarkerManager;
@@ -16,6 +15,7 @@ import betterquesting.api.questing.tasks.ITask;
 import betterquesting.api.utils.NBTConverter;
 import betterquesting.api2.utils.Tuple2;
 import betterquesting.blocks.TileSubmitStation;
+import betterquesting.client.gui2.inventory.ContainerSubmitStation;
 import betterquesting.core.BetterQuesting;
 import betterquesting.handlers.SaveLoadHandler;
 import betterquesting.network.PacketSender;
@@ -33,33 +33,24 @@ public class NetStationEdit {
 
     private static final String TAG_ACTION = "action";
     private static final String TAG_TASK_ID = "taskID";
-    private static final String TAG_TILE_POS_X = "tilePosX";
-    private static final String TAG_TILE_POS_Y = "tilePosY";
-    private static final String TAG_TILE_POS_Z = "tilePosZ";
 
     public static void registerHandler() {
         PacketTypeRegistry.INSTANCE.registerServerHandler(ID_NAME, NetStationEdit::onServer);
     }
 
     @SideOnly(Side.CLIENT)
-    public static void resetStation(int posX, int posY, int posZ) {
+    public static void resetStation() {
         NBTTagCompound payload = new NBTTagCompound();
         payload.setInteger(TAG_ACTION, ACTION_RESET);
-        payload.setInteger(TAG_TILE_POS_X, posX);
-        payload.setInteger(TAG_TILE_POS_Y, posY);
-        payload.setInteger(TAG_TILE_POS_Z, posZ);
         PacketSender.INSTANCE.sendToServer(new QuestingPacket(ID_NAME, payload));
     }
 
     @SideOnly(Side.CLIENT)
-    public static void setupStation(int posX, int posY, int posZ, UUID questID, int taskID) {
+    public static void setupStation(UUID questID, int taskID) {
         NBTTagCompound payload = new NBTTagCompound();
         payload.setInteger(TAG_ACTION, ACTION_SETUP);
         NBTConverter.UuidValueType.QUEST.writeId(questID, payload);
         payload.setInteger(TAG_TASK_ID, taskID);
-        payload.setInteger(TAG_TILE_POS_X, posX);
-        payload.setInteger(TAG_TILE_POS_Y, posY);
-        payload.setInteger(TAG_TILE_POS_Z, posZ);
         PacketSender.INSTANCE.sendToServer(new QuestingPacket(ID_NAME, payload));
     }
 
@@ -67,12 +58,9 @@ public class NetStationEdit {
         NBTTagCompound payload = message.getFirst();
         EntityPlayerMP sender = message.getSecond();
 
-        int px = payload.getInteger(TAG_TILE_POS_X);
-        int py = payload.getInteger(TAG_TILE_POS_Y);
-        int pz = payload.getInteger(TAG_TILE_POS_Z);
-        TileEntity tile = sender.worldObj.getTileEntity(px, py, pz);
-
-        if (!(tile instanceof TileSubmitStation oss)) return;
+        // Only sent from the station's own screen
+        if (!(sender.openContainer instanceof ContainerSubmitStation container)) return;
+        TileSubmitStation oss = container.getTile();
         if (!oss.isUseableByPlayer(sender)) return;
 
         switch (payload.getInteger(TAG_ACTION)) {

@@ -64,6 +64,7 @@ import betterquesting.client.gui2.GuiQuestLines;
 import betterquesting.client.themes.ThemeRegistry;
 import betterquesting.commands.client.QuestCommandShow;
 import betterquesting.core.BetterQuesting;
+import betterquesting.network.PacketAssembly;
 import betterquesting.network.handlers.NetBulkSync;
 import betterquesting.network.handlers.NetNameSync;
 import betterquesting.network.handlers.NetNotices;
@@ -413,7 +414,11 @@ public class EventHandler {
 
     @SubscribeEvent
     public void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (!event.player.worldObj.isRemote) awaitingQuestLogin.remove(QuestingAPI.getQuestingUUID(event.player));
+        if (event.player.worldObj.isRemote) return;
+
+        UUID questingUUID = QuestingAPI.getQuestingUUID(event.player);
+        awaitingQuestLogin.remove(questingUUID);
+        PacketAssembly.INSTANCE.clearBuffer(questingUUID);
     }
 
     @SubscribeEvent
