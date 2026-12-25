@@ -127,7 +127,7 @@ public class NetPartyAction {
         int senderPermission = party == null ? 0 : getPermission(QuestingAPI.getQuestingUUID(sender), party);
 
         switch (action) {
-            case ACTION_CREATE -> createParty(sender, payload.getString(TAG_PARTY_NAME));
+            case ACTION_CREATE -> createParty(sender, readText(payload, TAG_PARTY_NAME));
             case ACTION_DELETE -> {
                 if (senderPermission >= 3) {
                     deleteParty(partyID);
@@ -142,7 +142,7 @@ public class NetPartyAction {
                 if (senderPermission >= 2) {
                     inviteUser(
                         partyID,
-                        payload.getString(TAG_INVITE_USERNAME),
+                        readText(payload, TAG_INVITE_USERNAME),
                         payload.getLong(TAG_INVITE_EXPIRY_TIME));
                 }
             }
@@ -151,11 +151,14 @@ public class NetPartyAction {
                 partyID,
                 sender,
                 party,
-                payload.getString(TAG_INVITE_USERNAME),
+                readText(payload, TAG_INVITE_USERNAME),
                 senderPermission);
-            default -> BetterQuesting.logger
-                .log(Level.ERROR, "Invalid party action '{}'. Full payload:\n{}", action, payload);
+            default -> BetterQuesting.logger.log(Level.ERROR, "Invalid party action '{}'", action);
         }
+    }
+
+    private static String readText(NBTTagCompound payload, String key) {
+        return payload.hasKey(key, Constants.NBT.TAG_STRING) ? payload.getString(key) : "";
     }
 
     private static void createParty(EntityPlayerMP sender, String name) {

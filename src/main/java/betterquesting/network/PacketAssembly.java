@@ -1,17 +1,14 @@
 package betterquesting.network;
 
-import java.io.BufferedInputStream;
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.DataInputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
-import java.util.zip.GZIPInputStream;
 
 import net.minecraft.nbt.CompressedStreamTools;
+import net.minecraft.nbt.NBTSizeTracker;
 import net.minecraft.nbt.NBTTagByteArray;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.MathHelper;
@@ -26,10 +23,10 @@ public final class PacketAssembly {
     // TODO: Implement PROPER thread safety that doesn't cause dirty read/writes
     // TODO: Add a scheduler to bulk up multiple data packets to send on the next tick (also may be unnecessary)
     // Player assigned packet buffers
-    private final HashMap<UUID, byte[]> buffer = new HashMap<>();
+    private final HashMap<UUID, ByteArrayOutputStream> buffer = new HashMap<>();
 
     // Internal server packet buffer (server to server or client side)
-    private byte[] serverBuf = null;
+    private ByteArrayOutputStream serverBuf = null;
     // private int id = 0;
 
     private static final int bufSize = 20480; // 20KB
@@ -52,7 +49,7 @@ public final class PacketAssembly {
 
                 System.arraycopy(data, idx, part, 0, s);
 
-                container.setInteger("size", data.length); // If the buffer isn't yet created, how big is it
+                container.setInteger("size", data.length); // How big the whole message is
                 container.setInteger("index", idx); // Where should this piece start writing too
                 container.setBoolean("end", p == req - 1);
                 container.setTag("data", new NBTTagByteArray(part)); // The raw byte data to write
@@ -71,48 +68,52 @@ public final class PacketAssembly {
      * Appends a packet onto the buffer and returns an assembled NBTTagCompound when complete
      */
     public NBTTagCompound assemblePacket(UUID owner, NBTTagCompound tags) {
-        int size = tags.getInteger("size");
+        return assemblePacket(owner, tags, Integer.MAX_VALUE);
+    }
+
+    /**
+     * Appends a packet onto the buffer and returns an assembled NBTTagCompound when complete
+     *
+     * @param maxSize largest message to accept in bytes, both compressed and as NBT
+     */
+    public NBTTagCompound assemblePacket(UUID owner, NBTTagCompound tags, int maxSize) {
         int index = tags.getInteger("index");
         boolean end = tags.getBoolean("end");
         byte[] data = tags.getByteArray("data");
 
-        byte[] tmp = getBuffer(owner);
+        // Parts are sent in order, so index 0 is always a new message
+        if (index == 0) {
+            clearBuffer(owner);
+            setBuffer(owner, new ByteArrayOutputStream());
+        }
 
-        if (tmp == null) {
-            tmp = new byte[size];
-            setBuffer(owner, tmp);
-        } else if (tmp.length != size) {
-            BetterQuesting.logger.error("Unexpected change in BQ packet byte length: " + size + " > " + tmp.length);
+        ByteArrayOutputStream tmp = getBuffer(owner);
+        if (tmp == null) return null; // The rest of a message we dropped or never saw the start of
+
+        if (index != tmp.size() || data.length > maxSize - index) {
+            BetterQuesting.logger.error(
+                "Dropped a BQ packet, got {} bytes at {} after {} of at most {}",
+                data.length,
+                index,
+                tmp.size(),
+                maxSize);
             clearBuffer(owner);
             return null;
         }
 
-        System.arraycopy(data, 0, tmp, index, data.length);
-        /*
-         * for(int i = 0; i < data.length && index + i < size; i++)
-         * {
-         * tmp[index + i] = data[i];
-         * }
-         */
+        tmp.write(data, 0, data.length);
+        if (!end) return null;
 
-        if (end) {
-            clearBuffer(owner);
+        clearBuffer(owner);
 
-            try {
-                DataInputStream dis = new DataInputStream(
-                    new BufferedInputStream(new GZIPInputStream(new ByteArrayInputStream(tmp))));
-                NBTTagCompound tag = CompressedStreamTools.read(dis);
-                dis.close();
-                return tag;
-            } catch (Exception e) {
-                throw new RuntimeException("Unable to assemble BQ packet", e);
-            }
+        try {
+            return CompressedStreamTools.func_152457_a(tmp.toByteArray(), new NBTSizeTracker(maxSize));
+        } catch (Exception e) {
+            throw new RuntimeException("Unable to assemble BQ packet", e);
         }
-
-        return null;
     }
 
-    public byte[] getBuffer(UUID owner) {
+    public ByteArrayOutputStream getBuffer(UUID owner) {
         if (owner == null) {
             return serverBuf;
         } else {
@@ -122,7 +123,7 @@ public final class PacketAssembly {
         }
     }
 
-    public void setBuffer(UUID owner, byte[] value) {
+    public void setBuffer(UUID owner, ByteArrayOutputStream value) {
         if (owner == null) {
             serverBuf = value;
         } else {

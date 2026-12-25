@@ -85,6 +85,7 @@ public class BlockSubmitStation extends BlockContainer {
                                         .copy());
                         }
                     }
+                    tileStation.setInventorySlotContents(i1, null);
                 }
             }
 
