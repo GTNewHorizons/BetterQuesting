@@ -42,6 +42,10 @@ public class ContainerSubmitStation extends Container {
         }
     }
 
+    public TileSubmitStation getTile() {
+        return tile;
+    }
+
     public void moveInventorySlots(int x, int y) {
         int idx = 2;
 

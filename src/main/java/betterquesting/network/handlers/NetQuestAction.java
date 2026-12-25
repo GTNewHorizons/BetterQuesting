@@ -81,8 +81,7 @@ public class NetQuestAction {
             case ACTION_CLAIM -> claimQuest(questIDs, sender);
             case ACTION_DETECT -> detectQuest(questIDs, sender);
             case ACTION_CLAIM_FORCE_CHOICE -> claimQuestForceChoice(questIDs, sender);
-            default -> BetterQuesting.logger
-                .log(Level.ERROR, "Invalid quest user action '{}'. Full payload:\n{}", action, payload);
+            default -> BetterQuesting.logger.log(Level.ERROR, "Invalid quest user action '{}'", action);
         }
     }
 

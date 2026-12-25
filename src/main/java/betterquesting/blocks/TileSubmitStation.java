@@ -162,8 +162,10 @@ public class TileSubmitStation extends TileEntity implements IFluidHandler, ISid
 
     @Override
     public boolean isUseableByPlayer(EntityPlayer player) {
-        return (owner == null || player.getUniqueID()
-            .equals(owner)) && player.getDistanceSq(this.xCoord, this.yCoord, this.zCoord) < 256;
+        return !isInvalid() && player.worldObj == worldObj
+            && (owner == null || player.getUniqueID()
+                .equals(owner))
+            && player.getDistanceSq(this.xCoord, this.yCoord, this.zCoord) < 256;
     }
 
     @Override

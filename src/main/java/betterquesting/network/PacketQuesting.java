@@ -22,6 +22,9 @@ import io.netty.buffer.ByteBuf;
 
 public class PacketQuesting implements IMessage {
 
+    // Players only send small messages, operators can import a whole quest database
+    private static final int MAX_PLAYER_MESSAGE = 512 * 1024;
+
     protected NBTTagCompound tags = new NBTTagCompound();
 
     @SuppressWarnings("unused")
@@ -56,8 +59,12 @@ public class PacketQuesting implements IMessage {
             }
 
             final EntityPlayerMP sender = ctx.getServerHandler().playerEntity;
-            final NBTTagCompound message = PacketAssembly.INSTANCE
-                .assemblePacket(sender == null ? null : QuestingAPI.getQuestingUUID(sender), packet.tags);
+            final boolean isOP = sender.mcServer.getConfigurationManager()
+                .func_152596_g(sender.getGameProfile());
+            final NBTTagCompound message = PacketAssembly.INSTANCE.assemblePacket(
+                QuestingAPI.getQuestingUUID(sender),
+                packet.tags,
+                isOP ? Integer.MAX_VALUE : MAX_PLAYER_MESSAGE);
 
             if (message == null) {
                 return null;
