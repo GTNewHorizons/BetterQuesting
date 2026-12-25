@@ -36,6 +36,7 @@ import net.minecraft.util.ChatComponentTranslation;
 import net.minecraftforge.common.util.Constants;
 
 import org.apache.commons.io.FileUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Level;
 
 import com.google.common.collect.HashMultiset;
@@ -159,6 +160,10 @@ public class QuestCommandDefaults extends QuestCommandBase {
         File legacyFile;
         if (args.length == 3 && !loadJson && !args[2].equalsIgnoreCase(DEFAULT_FILE)) {
             databaseName = args[2];
+            if (!isPlainFileName(databaseName)) {
+                sendChatMessage(sender, "betterquesting.cmd.default.invalidname");
+                return;
+            }
             dataDir = new File(BQ_Settings.defaultDir, "saved_quests/" + args[2]);
             legacyFile = new File(BQ_Settings.defaultDir, "saved_quests/" + args[2] + ".json");
         } else {
@@ -218,17 +223,20 @@ public class QuestCommandDefaults extends QuestCommandBase {
             .endsWith(".gz");
     }
 
+    /** Checks that a quest backup name is a plain file name. */
+    private static boolean isPlainFileName(String name) {
+        return !name.matches("[. ]*") && StringUtils.containsNone(name, "/\\:");
+    }
+
     private static void loadNamedArchive(@Nullable ICommandSender sender, String name) {
         String filename = isArchiveName(name) ? name : name + ".json.gz";
-        if (filename.equals(new File(filename).getName()) && !filename.contains("\\") && !filename.contains(":")) {
-            File archive = new File(BQ_Settings.defaultDir, filename);
-            if (!archive.isFile()) archive = new File(BQ_Settings.defaultDir, "saved_quests/" + filename);
-            if (archive.isFile()) {
-                if (loadQuestFile(sender, filename, archive, false) && archive.equals(defaultArchive())) {
-                    SaveLoadHandler.INSTANCE.resetUpdate();
-                }
-                return;
+        File archive = new File(BQ_Settings.defaultDir, filename);
+        if (!archive.isFile()) archive = new File(BQ_Settings.defaultDir, "saved_quests/" + filename);
+        if (archive.isFile()) {
+            if (loadQuestFile(sender, filename, archive, false) && archive.equals(defaultArchive())) {
+                SaveLoadHandler.INSTANCE.resetUpdate();
             }
+            return;
         }
         sendChatMessage(sender, "betterquesting.cmd.default.none");
     }
