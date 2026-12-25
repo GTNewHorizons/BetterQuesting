@@ -83,43 +83,47 @@ public class RenderUtils {
 
         try {
             itemRender.renderItemAndEffectIntoGUI(font, mc.getTextureManager(), stack, x, y);
+        } catch (Throwable e) {
+            BetterQuesting.logger.warn("Unabled to render item {}", stack, e);
+        }
 
-            if (stack.stackSize != 1 || text != null) {
-                GL11.glPushMatrix();
+        if (stack.stackSize != 1 || text != null) {
+            GL11.glPushMatrix();
 
-                int w = getStringWidth(text, font);
-                float tx;
-                float ty;
-                float s = 1F;
+            int w = getStringWidth(text, font);
+            float tx;
+            float ty;
+            float s = 1F;
 
-                if (w > 17) {
-                    s = 17F / w;
-                    tx = 0;
-                    ty = 17 - font.FONT_HEIGHT * s;
-                } else {
-                    tx = 17 - w;
-                    ty = 18 - font.FONT_HEIGHT;
-                }
-
-                GL11.glTranslatef(x + tx, y + ty, 0);
-                GL11.glScalef(s, s, 1F);
-
-                GL11.glDisable(GL11.GL_LIGHTING);
-                GL11.glDisable(GL11.GL_DEPTH_TEST);
-                GL11.glDisable(GL11.GL_BLEND);
-
-                font.drawString(text, 0, 0, 16777215, true);
-
-                GL11.glEnable(GL11.GL_LIGHTING);
-                GL11.glEnable(GL11.GL_DEPTH_TEST);
-                GL11.glEnable(GL11.GL_BLEND);
-
-                GL11.glPopMatrix();
+            if (w > 17) {
+                s = 17F / w;
+                tx = 0;
+                ty = 17 - font.FONT_HEIGHT * s;
+            } else {
+                tx = 17 - w;
+                ty = 18 - font.FONT_HEIGHT;
             }
 
+            GL11.glTranslatef(x + tx, y + ty, 0);
+            GL11.glScalef(s, s, 1F);
+
+            GL11.glDisable(GL11.GL_LIGHTING);
+            GL11.glDisable(GL11.GL_DEPTH_TEST);
+            GL11.glDisable(GL11.GL_BLEND);
+
+            font.drawString(text, 0, 0, 16777215, true);
+
+            GL11.glEnable(GL11.GL_LIGHTING);
+            GL11.glEnable(GL11.GL_DEPTH_TEST);
+            GL11.glEnable(GL11.GL_BLEND);
+
+            GL11.glPopMatrix();
+        }
+
+        try {
             itemRender.renderItemOverlayIntoGUI(font, mc.getTextureManager(), stack, x, y, "");
-        } catch (Exception e) {
-            BetterQuesting.logger.warn("Unabled to render item " + stack, e);
+        } catch (Throwable e) {
+            BetterQuesting.logger.warn("Unabled to render item {}", stack, e);
         }
 
         GL11.glDisable(GL11.GL_DEPTH_TEST);
