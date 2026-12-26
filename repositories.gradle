@@ -8,4 +8,5 @@ repositories {
             includeModule 'maven.modrinth', 'unilib'
         }
     }
+    mavenLocal()
 }
