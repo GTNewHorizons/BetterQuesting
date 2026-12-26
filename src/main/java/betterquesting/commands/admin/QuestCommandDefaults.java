@@ -59,6 +59,7 @@ import betterquesting.api2.utils.TextFormattingUtils;
 import betterquesting.commands.QuestCommandBase;
 import betterquesting.core.BetterQuesting;
 import betterquesting.handlers.SaveLoadHandler;
+import betterquesting.integration.PosteaCustomData;
 import betterquesting.network.handlers.NetChapterSync;
 import betterquesting.network.handlers.NetQuestSync;
 import betterquesting.network.handlers.NetSettingSync;
@@ -656,7 +657,9 @@ public class QuestCommandDefaults extends QuestCommandBase {
     public static String loadWorldDatabase(Path path) {
         try {
             NBTTagCompound database = DefaultQuestArchive.readJson(path);
+            PosteaCustomData.transform("betterquesting:questDatabase", database);
             if (!applyDatabase(null, null, database, true)) throw new IOException("Invalid quest definitions");
+            SaveLoadHandler.INSTANCE.setDatabaseStamps(PosteaCustomData.savedStamps(database));
             return database.getString("build");
         } catch (IOException | RuntimeException failure) {
             throw new IllegalStateException(
@@ -692,6 +695,7 @@ public class QuestCommandDefaults extends QuestCommandBase {
         QuestLineDatabase.INSTANCE.setOrderedEntries(chapters.getOrderedEntries());
         QuestDatabase.INSTANCE.clear();
         QuestDatabase.INSTANCE.putAll(quests);
+        SaveLoadHandler.INSTANCE.setDatabaseStamps(null);
         SaveLoadHandler.INSTANCE.ensureGlobalProgressLoaded();
         QuestSettings.INSTANCE.readFromNBT(settings.writeToNBT(new NBTTagCompound()));
         if (databaseName != null && !databaseName.equalsIgnoreCase(DEFAULT_FILE)) {
