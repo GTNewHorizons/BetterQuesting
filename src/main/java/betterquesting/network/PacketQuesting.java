@@ -7,7 +7,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.common.util.Constants;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Level;
 
 import betterquesting.api.api.QuestingAPI;
@@ -21,6 +23,9 @@ import cpw.mods.fml.common.network.simpleimpl.MessageContext;
 import io.netty.buffer.ByteBuf;
 
 public class PacketQuesting implements IMessage {
+
+    // Players only send small messages, operators can import a whole quest database
+    private static final int MAX_PLAYER_MESSAGE = 512 * 1024;
 
     protected NBTTagCompound tags = new NBTTagCompound();
 
@@ -56,12 +61,16 @@ public class PacketQuesting implements IMessage {
             }
 
             final EntityPlayerMP sender = ctx.getServerHandler().playerEntity;
-            final NBTTagCompound message = PacketAssembly.INSTANCE
-                .assemblePacket(sender == null ? null : QuestingAPI.getQuestingUUID(sender), packet.tags);
+            final boolean isOP = sender.mcServer.getConfigurationManager()
+                .func_152596_g(sender.getGameProfile());
+            final NBTTagCompound message = PacketAssembly.INSTANCE.assemblePacket(
+                QuestingAPI.getQuestingUUID(sender),
+                packet.tags,
+                isOP ? Integer.MAX_VALUE : MAX_PLAYER_MESSAGE);
 
             if (message == null) {
                 return null;
-            } else if (!message.hasKey("ID")) {
+            } else if (!message.hasKey("ID", Constants.NBT.TAG_STRING)) {
                 BetterQuesting.logger.log(Level.WARN, "Recieved a packet server side without an ID");
                 return null;
             }
@@ -70,8 +79,10 @@ public class PacketQuesting implements IMessage {
                 .getServerHandler(new ResourceLocation(message.getString("ID")));
 
             if (method == null) {
-                BetterQuesting.logger
-                    .log(Level.WARN, "Recieved a packet server side with an invalid ID: " + message.getString("ID"));
+                BetterQuesting.logger.log(
+                    Level.WARN,
+                    "Recieved a packet server side with an invalid ID: "
+                        + StringUtils.abbreviate(message.getString("ID"), 100));
                 return null;
             } else if (sender != null) {
                 BetterQuesting.proxy.scheduleServerTask(Executors.callable(() -> {
