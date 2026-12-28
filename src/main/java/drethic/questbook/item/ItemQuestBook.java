@@ -7,6 +7,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
 
 import betterquesting.api.storage.BQ_Settings;
+import betterquesting.api2.client.gui.GuiScreenCanvas;
 import betterquesting.client.gui2.GuiHome;
 import betterquesting.core.BetterQuesting;
 import cpw.mods.fml.relauncher.Side;
@@ -36,6 +37,9 @@ public class ItemQuestBook extends Item {
         if (world.isRemote) {
             Minecraft mc = Minecraft.getMinecraft();
             if (BQ_Settings.useBookmark && GuiHome.bookmark != null) {
+                if (GuiHome.bookmark instanceof GuiScreenCanvas) {
+                    ((GuiScreenCanvas) GuiHome.bookmark).setPreviousScreen(null);
+                }
                 mc.displayGuiScreen(GuiHome.bookmark);
             } else {
                 mc.displayGuiScreen(new GuiHome(mc.currentScreen));

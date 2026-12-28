@@ -109,6 +109,9 @@ public class EventHandler {
         if (BQ_Keybindings.openQuests.isPressed()) {
             Minecraft mc = Minecraft.getMinecraft();
             if (BQ_Settings.useBookmark && GuiHome.bookmark != null) {
+                if (GuiHome.bookmark instanceof GuiScreenCanvas) {
+                    ((GuiScreenCanvas) GuiHome.bookmark).setPreviousScreen(null);
+                }
                 mc.displayGuiScreen(GuiHome.bookmark);
             } else {
                 GuiScreen guiToDisplay = ThemeRegistry.INSTANCE.getGui(PresetGUIs.HOME, GArgsNone.NONE);
